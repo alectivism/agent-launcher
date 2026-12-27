@@ -81,8 +81,8 @@ sidebar(() =>
     ])),
 
     Divider(),
-    list("NEEDS YOU", C.waiting, "you", 2),
     list("RUNNING", C.working, "running", 1),
+    list("NEEDS YOU", C.waiting, "you", 2),
     list("SAFE TO CLOSE", C.done, "done", 1),
     list(FEED ? "NO STATUS" : "IDLE", C.idle, "none", 1),
     show(shells)(Text(() => shells() + (shells() === 1 ? " plain shell" : " plain shells") + " not listed").font(10).color("tertiary").paddingHorizontal(6)),

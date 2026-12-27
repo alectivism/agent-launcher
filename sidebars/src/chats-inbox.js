@@ -59,13 +59,13 @@ function projectRow(p) {
 sidebar(() =>
   VStack({ spacing: 6 }, [
     switcher("chats-inbox"),
-    sectionHeader("NEEDS YOU", C.waiting, () => waiting().length),
-    ForEach({ items: waiting, key: (c) => c.key }, chatRow),
-    show(() => !waiting().length)(Text("Nothing waiting.").font(11).color("tertiary").paddingHorizontal(8)),
     ...(FEED ? [smallList("RUNNING", C.working, "running")] : [
       sectionHeader("WORKING", C.working, () => lists().running.length),
       ForEach({ items: () => lists().running, key: (c) => c.key }, chatRow),
     ]),
+    sectionHeader("NEEDS YOU", C.waiting, () => waiting().length),
+    ForEach({ items: waiting, key: (c) => c.key }, chatRow),
+    show(() => !waiting().length)(Text("Nothing waiting.").font(11).color("tertiary").paddingHorizontal(8)),
     sectionHeader("PROJECTS", C.idle, () => projects().length),
     ForEach({ items: projects, key: (p) => p.id }, projectRow),
     ...(FEED ? [smallList("SAFE TO CLOSE", C.done, "done"), smallList("NO STATUS", C.idle, "none")] : []),

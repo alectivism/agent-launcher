@@ -123,7 +123,7 @@ function folderName(dir) {
   return parts.length === 3 && parts[1] === "Users" ? "~" : last;
 }
 
-const RANK = { waiting: 0, unread: 1, working: 2, background: 3, idle: 4, done: 5, shell: 6 };
+const RANK = { working: 0, background: 1, waiting: 2, unread: 3, idle: 4, done: 5, shell: 6 };
 // Without the feed, an unread chat may be asking something, so it counts. With it, unread alone doesn't mean "needs you".
 const needsYou = (c) => c.state === "waiting" || (!FEED && c.state === "unread");
 const isRunning = (c) => c.state === "working" || c.state === "background";

@@ -9,8 +9,8 @@ Two optional add-ons for people who run coding agents (Claude Code, Codex, Antig
 
 | Sidebar | Where | What it shows |
 |---|---|---|
-| `chats-inbox` | left | Chats that need you, then running chats, then every project (with [closing lines](#closing-lines), also the chats you can close) |
-| `chats-projects` | left | One card per project, in cmux's workspace order, with up to six chats inside (the ones that need you first) |
+| `chats-inbox` | left | Running chats, then the ones that need you, then every project (with [closing lines](#closing-lines), also the chats you can close) |
+| `chats-projects` | left | One card per project, in cmux's workspace order, with up to six chats inside (running first, then the ones that need you) |
 | `chats-compact` | left | One line per project with live counts and the oldest waiting chat |
 | `chat-details` | right panel | The chat in front of you (state, folder, branch), then every chat sorted into lists, then your last prompt, the latest reply, subagents, pull requests and running servers |
 
