@@ -7,6 +7,7 @@
 - New-chat rows show a green plus and chat rows a blue magnifier.
 - Add Context (off by default): a model adds suggestions below your note (what done looks like, what to check) and picks the folder if you named none. Your note stays word for word. Uses your installed Claude Code or Codex, or your own Anthropic API key kept in the Keychain.
 - Universal Action Start agent chat: selected text goes below your note.
+- Chats show the start of their last reply; ⌘↩ copies it and ⇧ previews it with Quick Look.
 - New name: Agent Launcher.
 - A suggested Hotkey, ⌃⌥A, for the `agent` keyword. It ships unset.
 - Antigravity is labelled Gemini (Antigravity).

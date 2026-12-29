@@ -24,7 +24,8 @@ Search your recent chats via the `chats` keyword.
 
 * <kbd>↩</kbd> Resume the chat in a new window, or switch to its cmux tab if it is open there.
 * <kbd>⇥</kbd> Write a message to the chat.
-* <kbd>⌘</kbd><kbd>↩</kbd> Copy the session ID.
+* <kbd>⌘</kbd><kbd>↩</kbd> Copy the chat's last reply (its session ID when there is no reply yet).
+* <kbd>⇧</kbd> Preview the last reply with Quick Look.
 * <kbd>⌃</kbd><kbd>↩</kbd> Reveal the chat's folder in Finder.
 
 After <kbd>⇥</kbd>, type the message and press <kbd>↩</kbd>. A closed chat resumes with your message as its next turn. A chat open in cmux gets the message without you leaving what you are doing; <kbd>⌘</kbd><kbd>↩</kbd> sends it and switches to the chat.
