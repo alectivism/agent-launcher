@@ -16,6 +16,7 @@ HEAD = 300 * 1024
 TAIL = 2 * 1024 * 1024
 INDEX_TAIL = 5 * 1024 * 1024
 AGY_INDEX = 20 * 1024 * 1024
+REPLY_MAX = 4000  # characters kept of the last prompt and the last reply
 
 
 def short(text, n=80):
@@ -313,3 +314,127 @@ def recent_chats(limit=100, folders=(), home=None, env=None):
         except Exception:  # one agent's unexpected layout never hides the others
             continue
     return sorted(chats.values(), key=lambda c: c["ts"], reverse=True)[:limit]
+
+
+# ---------- the last prompt and reply of one chat
+
+def _block_text(content, kind, skip=()):
+    """The text blocks of one `kind` in a message, joined with blank lines. `skip` drops blocks by how they start."""
+    blocks = [{"type": kind, "text": content}] if isinstance(content, str) else content
+    texts = (b.get("text") for b in map(_dict, blocks if isinstance(blocks, list) else []) if b.get("type") == kind)
+    return "\n\n".join(t.strip() for t in texts
+                       if isinstance(t, str) and t.strip() and not (skip and t.lstrip().startswith(skip)))
+
+
+def _claude_turns(records):
+    last_id = said = None
+    for record in records:
+        kind, message = record.get("type"), _dict(record.get("message"))
+        if record.get("isSidechain") or record.get("isMeta") or record.get("isCompactSummary"):
+            continue
+        if kind == "user":
+            yield "user", _block_text(message.get("content"), "text", ("<", "Caveat:"))
+        elif kind == "assistant":
+            text = _block_text(message.get("content"), "text")
+            if not text or (message.get("model") == "<synthetic>" and text == "No response requested."):
+                continue
+            mid = message.get("id")
+            # Claude Code writes one line per block, so one message can span several lines
+            said = said + "\n\n" + text if mid and mid == last_id else text
+            last_id = mid
+            yield "reply", said
+
+
+def _codex_turns(records):
+    for record in records:
+        payload = _dict(record.get("payload"))
+        if record.get("type") != "response_item" or payload.get("type") != "message":
+            continue
+        if payload.get("role") == "assistant":
+            yield "reply", _block_text(payload.get("content"), "output_text")
+        elif payload.get("role") == "user":
+            yield "user", _block_text(payload.get("content"), "input_text", ("<", "# AGENTS.md"))
+
+
+def _agy_turns(records):
+    for record in records:
+        content = record.get("content")
+        if not isinstance(content, str):
+            continue
+        if record.get("type") == "PLANNER_RESPONSE":
+            yield "reply", content
+        elif record.get("type") == "USER_INPUT":
+            found = re.search(r"<USER_REQUEST>(.*?)</USER_REQUEST>", content, re.S)
+            yield "user", found.group(1) if found else ""
+
+
+def _grok_turns(records):
+    for record in records:
+        role = record.get("role")
+        text = _block_text(_dict(record.get("message")).get("content"), "text")
+        if role == "assistant":
+            yield "reply", text
+        elif role == "user":
+            found = re.search(r"<user_query>(.*?)</user_query>", text, re.S)
+            yield "user", found.group(1) if found else "" if text.startswith("<") else text
+
+
+def _claude_session(sid, cwd, home, env):
+    root = os.path.join(env.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude"), "projects")
+    if cwd:  # the folder named after the chat's working directory, before looking through all of them
+        path = os.path.join(root, re.sub(r"[^A-Za-z0-9]", "-", cwd), sid + ".jsonl")
+        if _mtime(path) is not None:
+            return path
+    paths = (os.path.join(project.path, sid + ".jsonl") for project in _scan(root))
+    return next((p for p in paths if _mtime(p) is not None), None)
+
+
+def _codex_session(sid, cwd, home, env):
+    def walk(folder, depth):  # year, month, day, newest first
+        for entry in sorted(_scan(folder), key=lambda e: e.name, reverse=True):
+            if depth:
+                if entry.is_dir():
+                    found = walk(entry.path, depth - 1)
+                    if found:
+                        return found
+            elif entry.name.startswith("rollout-") and entry.name.endswith(f"-{sid}.jsonl") and entry.is_file():
+                return entry.path
+        return None
+    return walk(os.path.join(_codex_root(home, env), "sessions"), 3)
+
+
+def _agy_session(sid, cwd, home, env):
+    return os.path.join(home, ".gemini", "antigravity-cli", "brain", sid, ".system_generated", "logs",
+                        "transcript_full.jsonl")
+
+
+def _grok_session(sid, cwd, home, env):
+    projects = _scan(os.path.join(home, ".grok", "agent-host", "projects"))
+    paths = (os.path.join(p.path, "agent-transcripts", sid, sid + ".jsonl") for p in projects)
+    return next((p for p in paths if _mtime(p) is not None), None)
+
+
+REPLY_SOURCES = {"claude": (_claude_session, _claude_turns), "codex": (_codex_session, _codex_turns),
+                 "agy": (_agy_session, _agy_turns), "grok": (_grok_session, _grok_turns)}
+
+
+def last_reply(agent, sid, cwd="", home=None, env=None):
+    """(the last prompt, the last reply) of one chat, from the end of its session file; "" for what isn't found."""
+    home = home or os.path.expanduser("~")
+    env = os.environ if env is None else env
+    last = {"user": "", "reply": ""}
+    try:
+        if agent not in REPLY_SOURCES or not SESSION_ID.fullmatch(sid):  # checked before it becomes part of a path
+            return "", ""
+        find, turns = REPLY_SOURCES[agent]
+        path = find(sid, cwd, home, env)
+        if not path or _mtime(path) is None:
+            return "", ""
+        for who, text in turns(_records(_tail(path))):
+            # no control characters or lone surrogates: the text goes to JSON, a file and the clipboard
+            text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]", "", text).strip()
+            if text:
+                last[who] = text[:REPLY_MAX]
+    except Exception:  # an unreadable or unexpected file just has nothing to show
+        return "", ""
+    return last["user"], last["reply"]

@@ -38,6 +38,7 @@ SEEN_CACHE = os.path.join(CACHE, "seen-chats.json")  # chats seen open, so one c
 SEEN_DAYS = 30
 VAULT_MAX_AGE = 60  # seconds before the recent-chat list is rebuilt in the background
 VAULT_LIMIT = 100
+REPLY_ROWS = 40  # newest chats whose last reply is kept with the list
 CMUX_BUNDLE = "com.cmuxterm.app"
 CMUX_URL = "https://cmux.com"
 CMUX_CANDIDATES = ("/Applications/cmux.app/Contents/Resources/bin/cmux",
@@ -741,6 +742,12 @@ def refresh_vault():
     if rows is None:
         import agentfiles
         rows = agentfiles.recent_chats(VAULT_LIMIT, project_folders())
+    for r in sorted(rows, key=lambda r: r["ts"], reverse=True)[:REPLY_ROWS]:
+        try:
+            import agentfiles
+            r["user"], r["reply"] = (t[:4000] for t in agentfiles.last_reply(r["agent"], r["id"], r["cwd"]))
+        except Exception:  # a chat without its reply is still listed
+            continue
     save_json(VAULT_CACHE, {"at": time.time(), "rows": rows})
 
 
@@ -922,14 +929,64 @@ def state_text(r):
     return "● " + STATE_WORDS.get(lv["state"], "open") + " in cmux"
 
 
+_reply_cache = [None, {}]  # (cache file, its time) and the rows with a reply in it, by key
+
+
+def cached_reply(key):
+    """The prompt and reply saved for a chat. A row of an open or just-closed chat replaces the cached one in the
+    list and doesn't carry them itself."""
+    try:
+        stamp = (VAULT_CACHE, os.stat(VAULT_CACHE).st_mtime_ns)
+        if _reply_cache[0] != stamp:
+            rows = load_json(VAULT_CACHE, {}).get("rows", [])
+            _reply_cache[:] = stamp, {x["key"]: x for x in rows if x.get("reply")}
+    except (OSError, AttributeError, KeyError, TypeError):
+        return {}
+    return _reply_cache[1].get(key, {})
+
+
+def reply_file(r, user, reply):
+    """A Markdown page of the last exchange for Quick Look, or "" when it can't be written."""
+    if r["agent"] not in AGENTS or not SESSION_ID.fullmatch(r["id"]):
+        return ""
+    path = os.path.join(CACHE, "replies", f"{r['agent']}-{r['id']}.md")
+    page = (f"# {r['title']}\n\n{tilde(r['cwd'])} · {label(r['agent'])} · {ago(r['ts'])}\n\n"
+            f"## You\n\n{user}\n\n## Reply\n\n{reply}\n").encode("utf-8", "replace")
+    try:
+        try:
+            with open(path, "rb") as f:
+                if f.read() == page:
+                    return path
+        except FileNotFoundError:
+            pass
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+        with os.fdopen(fd, "wb") as f:
+            f.write(page)
+        os.replace(tmp, path)
+    except OSError:
+        return ""
+    return path
+
+
 def chat_row(r, hint=""):
-    sub = "  ·  ".join(x for x in (state_text(r), tilde(r["cwd"]), label(r["agent"]), ago(r["ts"]), hint) if x)
+    saved = r if r.get("reply") else cached_reply(r["key"])
+    reply = saved.get("reply") or ""
+    preview = hint or short(reply, 100)
+    sub = "  ·  ".join(x for x in (state_text(r), tilde(r["cwd"]), label(r["agent"]), ago(r["ts"]), preview) if x)
     var = lambda action: {"action": action, "chat": r["key"], "agent": r["agent"], "session": r["id"], "folder": r["cwd"]}
-    return {"uid": r["key"], "title": r["title"], "subtitle": sub, "arg": r["key"], "variables": var("open"), "icon": FIND_ICON,
+    row = {"uid": r["key"], "title": r["title"], "subtitle": sub, "arg": r["key"], "variables": var("open"), "icon": FIND_ICON,
             "autocomplete": f"@{r['id'][:8]} ", "text": {"copy": r["id"], "largetype": r["title"]},
             "mods": {"cmd": {"subtitle": "Copy the session ID", "arg": r["key"], "variables": var("copy_id")},
                      "ctrl": {"subtitle": f"Reveal {tilde(r['cwd'])} in Finder", "arg": r["key"], "variables": var("reveal")},
                      "alt": {"subtitle": "⇥ then type to send this chat a message", "valid": False}}}
+    if reply:
+        row["text"] = {"copy": reply, "largetype": reply[:2000]}
+        row["mods"]["cmd"] = {"subtitle": "Copy the last reply", "arg": r["key"], "variables": var("copy_reply")}
+        page = reply_file(r, saved.get("user") or "", reply)
+        if page:
+            row["quicklookurl"] = page
+    return row
 
 
 def send_row(r, msg):
@@ -1192,6 +1249,14 @@ def do_chat(action, agent, sid, folder, msg=""):
     if action == "copy_id":
         subprocess.run(["pbcopy"], input=sid, text=True)
         return "Copied the session ID", ""
+    if action == "copy_reply":  # read again here: Alfred variables show in its debugger and are size-limited
+        import agentfiles
+        reply = agentfiles.last_reply(agent, sid, folder)[1]
+        if not reply:
+            return "No reply to copy", ""
+        # Alfred sets no locale, and pbcopy without one reads UTF-8 as Mac Roman
+        subprocess.run(["pbcopy"], input=reply, encoding="utf-8", env=dict(os.environ, LC_CTYPE="UTF-8"))
+        return "Copied the last reply", ""
     if action == "reveal":
         if not os.path.isabs(folder) or not os.path.isdir(folder):
             return f"That folder no longer exists: {tilde(folder)}", ""
