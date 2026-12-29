@@ -1,9 +1,9 @@
-# Agent Chats for cmux
+# Agent Launcher
 
-Two optional add-ons for people who run coding agents (Claude Code, Codex, Antigravity `agy`, Grok) in [cmux](https://cmux.com) tabs. Install either one, or both; neither needs the other.
+Agent Launcher is an Alfred workflow for people who run coding agents (Claude Code, Codex, Gemini through Antigravity `agy`, and Grok) in a terminal. This repo also holds four optional cmux sidebars. Install either one, or both; neither needs the other.
 
-- **[Sidebars](#sidebars):** four custom cmux sidebars that sort your chats by what needs you, by project, or into one compact line per project, plus a details panel for the chat in front of you. Plain JavaScript files that cmux loads; no Alfred needed.
-- **[Alfred workflow](#alfred-workflow):** start a chat in a project folder, find an open or closed chat, and message a chat without switching to it, from [Alfred](https://www.alfredapp.com).
+- **[Sidebars](#sidebars):** four custom [cmux](https://cmux.com) sidebars that sort your chats by what needs you, by project, or into one compact line per project, plus a details panel for the chat in front of you. Plain JavaScript files that cmux loads; no Alfred needed.
+- **[Agent Launcher](#alfred-workflow):** type a note in [Alfred](https://www.alfredapp.com) and a chat starts on it in a project folder, in Terminal, iTerm2, Ghostty, Warp, kitty, WezTerm, or cmux. Find, resume, and message past chats from the same place.
 
 ## Sidebars
 
@@ -70,32 +70,49 @@ To change a sidebar, edit `sidebars/src/*.js` (`lib.js` holds the shared colours
 
 ![Starting a chat](alfred/gallery/images/new.png)
 
+Type a note in [Alfred](https://www.alfredapp.com) and a coding-agent chat starts on it in a project folder, in your terminal app. Find, resume, and message past chats from the same place. Works with Terminal, iTerm2, Ghostty, Warp, kitty, WezTerm, and cmux; cmux adds open-chat status and messaging of open chats.
+
 ### Download
 
 Get the `.alfredworkflow` file from the [latest release](https://github.com/alectivism/cmux-agent-chats/releases/latest) and open it. Alfred asks for your projects folder on install.
 
 ### Requirements
 
-- macOS 14 or newer (cmux needs it) and Alfred 5 or newer with the Powerpack. Tested on Alfred 6.0.6 and macOS 27.2.
-- cmux 0.65 or newer. Tested on 0.65.2.
-- At least one agent CLI on your `PATH`: `claude`, `codex`, `agy` or `grok`. If the one you pick is missing, the new tab says so and links to its install page.
+- macOS 14 or newer and Alfred 5 or newer with the Powerpack. Tested on Alfred 6.0.6 and macOS 27.2.
+- At least one agent CLI: `claude`, `codex`, `agy`, or `grok`. If the one you pick is missing, the new window says so and links to its install page.
 - `/usr/bin/python3`, which comes with Apple's Command Line Tools. macOS offers to install them the first time it is needed.
+- Optional: cmux 0.65 or newer (tested on 0.65.2).
 
 ### Setup
 
-In cmux Settings, open the Automation section and set Socket Control Mode to Automation. The default mode only lets programs started inside cmux control it, so Alfred is refused until you change it. Automation mode lets any program running as your user control cmux, the same access Alfred already has to your terminal. The sidebars don't need this setting.
+Nothing to set up for Terminal, Warp, kitty, or WezTerm. iTerm2 and Ghostty ask once whether Alfred may control them: allow it, or later in System Settings, under Privacy & Security, Automation. For cmux, open the Automation section of cmux Settings and set Socket Control Mode to Automation; the default mode only lets programs started inside cmux control it. Automation mode lets any program running as your user control cmux, the same access Alfred already has to your terminal. The sidebars don't need this setting.
+
+A Hotkey for the `agent` keyword ships unset, because Alfred drops hotkeys on import. <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd> is a good choice: macOS doesn't use it, and neither do Raycast, Rectangle, or the ChatGPT and Claude apps by default. Set it in the Workflow's Configuration, under Hotkeys.
 
 ### Usage
 
-Start a chat via the `agent` keyword: type what you want done, then pick the project folder. Start with a folder's name (`agent api-server add rate limits`) to skip the list. The note becomes the chat's first message, and the tab opens in the cmux sidebar item that already holds tabs for that folder.
+Start a chat via the `agent` keyword: type what you want done, then pick the project folder. Start with a folder's name (`agent api-server add rate limits`) to skip the list. The note becomes the chat's first message.
 
 | Key | Starts the chat in |
 |---|---|
 | <kbd>↩</kbd> | the default agent (Claude Code unless you change it) |
 | <kbd>⌘</kbd><kbd>↩</kbd> | Claude Code |
 | <kbd>⌥</kbd><kbd>↩</kbd> | Codex |
-| <kbd>⌃</kbd><kbd>↩</kbd> | Antigravity |
+| <kbd>⌃</kbd><kbd>↩</kbd> | Gemini, through Google's Antigravity CLI (`agy`) |
 | <kbd>⇧</kbd><kbd>↩</kbd> | Grok |
+
+#### Where chats open
+
+Open Chats In sets the app. Automatic uses the app macOS opens shell scripts with when it is one of those below; macOS has no other default-terminal setting, and apps that offer "make default" set this one. If none is set, or it isn't one of those, Automatic picks cmux if it is installed and Terminal otherwise.
+
+| App | How the chat opens |
+|---|---|
+| Terminal | a new window |
+| iTerm2, Ghostty | a new window, through AppleScript (macOS asks once) |
+| Warp | a new window, from a one-use launch configuration in `~/.warp/launch_configurations` that the chat deletes as it starts |
+| kitty, WezTerm | a new window, through the app's own command |
+| cmux | a new tab in the sidebar item that already holds tabs for that folder |
+| Alfred's Terminal setting | whatever Alfred Preferences → Features → Terminal runs, including your own AppleScript for other apps |
 
 #### Model and effort
 
@@ -109,53 +126,84 @@ Name a model in the note and the chat starts on it. The row shows the model and 
 | `astra high: find the memory leak` | Codex on the newest Astra it lists, at high effort |
 | `sonnet keeps crashing, find out why` | the default agent and model: Sonnet is the subject here |
 
-- **Models:** `opus`, `sonnet`, `haiku` and `fable` for Claude Code; `astra`, `sol`, `terra` and `luna` for Codex, read from the model list in `~/.codex/models_cache.json`. The last three need a colon, an effort or "use", because they are also ordinary words.
+- **Models:** `opus`, `sonnet`, `haiku`, and `fable` for Claude Code; `astra`, `sol`, `terra`, and `luna` for Codex, read from the model list in `~/.codex/models_cache.json`. The last three need a colon, an effort, or "use", because they are also ordinary words.
 - **What counts:** a model at the start of the note, or a clause that is an instruction by itself ("use sonnet", "run this on opus", "at low effort"). The check is a set of text patterns, so look at the row if a note is about a model.
 - **Modifier keys win:** <kbd>⌥</kbd><kbd>↩</kbd> on a Sonnet note starts Codex on its usual model, and still uses the effort you named.
-- **Effort:** `low`, `medium`, `high`, `xhigh`, `max` or `ultra`, lowered to the highest one the model offers (raised to its lowest if you go under it). It works for Claude Code, Codex and Grok. Antigravity ignores it.
+- **Effort:** `low`, `medium`, `high`, `xhigh`, `max`, or `ultra`, lowered to the highest one the model offers (raised to its lowest if you go under it). It works for Claude Code, Codex, and Grok. Antigravity ignores it.
 - **Extra arguments:** a model or effort in the note replaces the `--model` or effort set in the agent's arguments, for that chat only.
 
-Search open and recent chats via the `chats` keyword. <kbd>↩</kbd> switches to the chat's tab, or resumes a closed chat in a new tab. <kbd>⇥</kbd> fills in `@<id> `: type a message and press <kbd>↩</kbd> to send it without leaving what you are doing, or <kbd>⌘</kbd><kbd>↩</kbd> to send it and switch to the chat. <kbd>⌘</kbd><kbd>↩</kbd> on a chat copies its session ID, and <kbd>⌃</kbd><kbd>↩</kbd> reveals its folder in Finder.
+#### Add context
+
+Set Add Context and the list gains a row, Add context with …, then start. Pick it and the new window shows a model adding a short block below your note: what finished looks like, what to check, what to do next, and how to prove it worked. Your note stays on top, word for word, and the block is marked as a model's suggestions that your note overrides. With no folder named, the model also picks one of your project folders, and when the note names no effort it can raise or lower the agent's effort. If it fails or takes over 90 seconds, or you press <kbd>⌃</kbd><kbd>C</kbd>, the chat starts with your note as typed. Off by default.
+
+| Add Context | Who writes the block | Cost |
+|---|---|---|
+| Claude Code | your installed `claude`, with its tools, MCP servers, and hooks off, in an empty temporary folder | your Claude plan |
+| Codex | your installed `codex`, read-only and unsaved, in an empty temporary folder, with your own Codex settings and MCP servers; slower, about a minute on our test Mac | your ChatGPT plan |
+| Anthropic API key | one request to `api.anthropic.com` (model `claude-sonnet-5-6`; set a workflow variable `anthropic_model` to change it) | billed per request to your API account |
+
+The model gets your note and your folder names, nothing else. The first time you use the API key option, the row asks for your key in a hidden box and keeps it in your login Keychain (item `com.alecfoster.agent-launcher`), never in Alfred's settings. To change or remove it, open Keychain Access and search for agent-launcher.
+
+#### Selected text
+
+Select text in any app, open Alfred's Universal Actions, and pick Start agent chat. Type your note as usual; the selected text goes below it, labelled as copied from another app. Add Context never sees the selected text, so a page someone else wrote can't steer it.
+
+#### Finding chats
+
+Search recent chats via the `chats` keyword. <kbd>↩</kbd> resumes a chat in a new window, or switches to its tab when it is open in cmux. <kbd>⇥</kbd> fills in `@<id> `: type a message and press <kbd>↩</kbd>. A closed chat resumes with the message as its next turn; a chat open in cmux gets it typed in without you leaving what you are doing, and <kbd>⌘</kbd><kbd>↩</kbd> sends it and switches to the chat. Each chat shows the start of its last reply. <kbd>⌘</kbd><kbd>↩</kbd> on a chat copies that reply (its session ID when there is none yet), <kbd>⇧</kbd> previews it with Quick Look, and <kbd>⌃</kbd><kbd>↩</kbd> reveals the chat's folder in Finder.
 
 ![Searching chats](alfred/gallery/images/chats.png)
 
-The `cmux` keyword does both from one list. With nothing typed it shows Open cmux (so ↩ still opens the app), up to eight recent chats, then a new chat in each of up to twelve folders. Typed words match chats and also offer to start a chat with those words as the note; `cmux api-server add rate limits` starts a chat in that folder, and `cmux @<id> <message>` messages a chat.
+The `cmux` keyword does both from one list: up to eight recent chats, then a new chat in each of up to twelve folders (with cmux installed, Open cmux comes first). Typed words match chats and also offer to start a chat with those words as the note; `cmux api-server add rate limits` starts a chat in that folder, and `cmux @<id> <message>` messages a chat.
+
+| | Any terminal | With cmux |
+|---|---|---|
+| Start a chat, name its model | yes | yes |
+| List, search, and resume recent chats | yes, from each agent's own session files | yes, from cmux's index |
+| Resume a closed chat with a message | yes | yes |
+| See which chats are open and what they're doing | no | yes |
+| Switch to an open chat | no | yes |
+| Message an open chat | no | yes |
+| Put new tabs beside the folder's other tabs | no | yes |
 
 ### Configuration
 
-To change these, open Alfred Preferences, select Agent Chats for cmux under Workflows, and click Configure Workflow.
+To change these, open Alfred Preferences, select Agent Launcher under Workflows, and click Configure Workflow.
 
 | Setting | Default | What it does |
 |---|---|---|
 | New Chat Keyword | `agent` | Starts a chat. |
-| Search Keyword | `chats` | Finds, opens or messages a chat. |
+| Search Keyword | `chats` | Finds, resumes, or messages a chat. |
 | Everything Keyword | `cmux` | Chats and folders in one list. |
+| Open Chats In | Automatic | The terminal app, as in [Where chats open](#where-chats-open). |
 | Projects Folder | none, required | Each folder inside it is a project. |
 | More Folders | empty | Other project folders, one path per line. |
 | Agents | all four on | Uncheck the agents you don't use: their modifier key stops working and their chats leave the `chats` list. |
 | Default Agent | Claude Code | The agent <kbd>↩</kbd> starts. If it is turned off, <kbd>↩</kbd> starts the first agent that is on. |
-| New Tabs Open | with other tabs for the same folder | Or always in a new sidebar item. |
-| Switch to cmux | on | Off keeps new and resumed chats in the background. |
+| Add Context | Off | Claude Code, Codex or your Anthropic API key adds the [add context](#add-context) row. |
+| New Tabs Open | with other tabs for the same folder | cmux only. Or always in a new sidebar item. |
+| Switch to cmux | on | cmux only. Off keeps new and resumed chats in the background. |
 | Arguments for each agent | empty | Added to every command for that agent, for example `--permission-mode plan` for Claude Code. |
 
 To use a cmux CLI outside `/Applications/cmux.app`, `~/Applications/cmux.app`, `/opt/homebrew/bin` or `/usr/local/bin`, add a workflow variable named `cmux_path` with its full path. The workflow runs whatever file that variable names.
 
 ### How it works
 
-The workflow is one Python file, [`alfred/workflow/agentchats.py`](alfred/workflow/agentchats.py), that uses only the Python standard library and the cmux command-line tool:
+Agent Launcher is two Python files that use only the Python standard library: [`agentchats.py`](alfred/workflow/agentchats.py) (rows, launching, cmux) and [`agentfiles.py`](alfred/workflow/agentfiles.py) (reading recent chats from session files).
 
-- `cmux current --json` lists chats open in tabs, with their state. `cmux vault sessions --json` lists recent closed chats; it takes several seconds, so the workflow keeps a copy in Alfred's cache folder and refreshes it in the background at most once a minute.
-- A new or resumed chat runs from a one-use shell script in Alfred's cache folder. Your note and the agent's arguments are quoted inside that script, so nothing you type is ever read as a shell command, and the script deletes itself when it starts.
-- Before a message is typed into a tab, the workflow checks with `ps` that the agent is the program in the foreground of that tab's terminal, so a message never lands in a plain shell after the agent quits. cmux itself refuses to type over unsent text or into an open question, and the workflow tells you when that happens.
+- A new or resumed chat runs from a one-use shell script in Alfred's cache folder. Your note, the folder, and the agent's arguments are quoted inside that script, so nothing you type is ever read as a shell command, and the script deletes itself when it starts. Terminals only receive the script's path: as a file to open (Terminal), an AppleScript argument (iTerm2, Ghostty), a command argument (kitty, WezTerm, Alfred), or a quoted string in a launch configuration (Warp).
+- Outside cmux, the script puts the agent's own folder and your login shell's `PATH` in front, because terminals started by Alfred don't always run your login shell.
+- Recent chats come from `cmux vault sessions` when cmux runs, and otherwise from each agent's own files: `~/.claude/projects` (or `CLAUDE_CONFIG_DIR`), `~/.codex/sessions` (or `CODEX_HOME`), `~/.gemini/antigravity-cli`, and `~/.grok`. The workflow reads only the start and end of each file, for the folder, title and last reply, keeps the list in Alfred's cache folder and refreshes it in the background at most once a minute. Scripted and headless runs are left out.
+- With cmux, `cmux current --json` lists open chats and their state. Before a message is typed into a tab, the workflow checks with `ps` that the agent is the program in the foreground of that tab's terminal, so a message never lands in a plain shell after the agent quits. cmux itself refuses to type over unsent text or into an open question, and the workflow tells you when that happens.
 
-The workflow makes no network requests and reads no chat transcripts. It sees chat titles, folders and session IDs that cmux reports.
+The workflow makes no network requests of its own, except one request to `api.anthropic.com` per chat when Add Context uses your API key. The agents you start, and the Claude Code or Codex that adds context, talk to their own services as usual.
 
 ### Building from source
 
 ```sh
 python3 alfred/build.py                                 # writes alfred/workflow/info.plist and alfred/dist/*.alfredworkflow
-/usr/bin/python3 -m unittest discover -s alfred/tests    # tests, no cmux needed
-python3 alfred/assets/make_icon.py                       # redraws the icon (needs Pillow)
+/usr/bin/python3 -m unittest discover -s alfred/tests    # tests, no cmux or terminal apps needed
+python3 alfred/assets/make_icon.py                       # redraws the icons (needs Pillow)
 ```
 
 `alfred/assets/demo/fake-cmux.py` stands in for cmux with made-up chats, for screenshots.
@@ -164,7 +212,7 @@ python3 alfred/assets/make_icon.py                       # redraws the icon (nee
 
 ## AI disclosure
 
-I designed both add-ons, and Claude Code and Codex wrote most of the code. The workflow started as my own launcher, which I use every day in cmux, and this public version was rewritten from it; the sidebars are the ones I run, with personal details removed.
+I designed both add-ons, and Claude Code and Codex wrote most of the code. The workflow started as my own launcher, which I use every day; this public version was rewritten from it, and mine is the same workflow with a few extras tied to my setup. The sidebars are the ones I run, with personal details removed.
 
 ## License
 

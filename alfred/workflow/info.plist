@@ -118,7 +118,7 @@
 		<array>
 			<dict>
 				<key>destinationuid</key>
-				<string>A6E47C4A-0000-4000-8000-000000000004</string>
+				<string>A6E47C4A-0000-4000-8000-000000000009</string>
 				<key>modifiers</key>
 				<integer>0</integer>
 				<key>modifiersubtext</key>
@@ -219,15 +219,66 @@
 				<false/>
 			</dict>
 		</array>
+		<key>A6E47C4A-0000-4000-8000-000000000009</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>A6E47C4A-0000-4000-8000-000000000011</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>sourceoutputuid</key>
+				<string>A6E47C4A-0000-4000-8000-000000000010</string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+			<dict>
+				<key>destinationuid</key>
+				<string>A6E47C4A-0000-4000-8000-000000000004</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+		<key>A6E47C4A-0000-4000-8000-000000000012</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>A6E47C4A-0000-4000-8000-000000000013</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+		<key>A6E47C4A-0000-4000-8000-000000000013</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>A6E47C4A-0000-4000-8000-000000000001</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
 	</dict>
 	<key>createdby</key>
 	<string>Alec Foster</string>
 	<key>description</key>
-	<string>Start, find and message Claude Code, Codex, Antigravity and Grok chats in cmux</string>
+	<string>Start, find and resume Claude Code, Codex, Gemini and Grok chats in your terminal, from a note</string>
 	<key>disabled</key>
 	<false/>
 	<key>name</key>
-	<string>Agent Chats for cmux</string>
+	<string>Agent Launcher</string>
 	<key>objects</key>
 	<array>
 		<dict>
@@ -313,7 +364,7 @@
 				<key>scriptfile</key>
 				<string></string>
 				<key>subtext</key>
-				<string>Find, open or message a chat in cmux</string>
+				<string>Find, resume or message a chat</string>
 				<key>title</key>
 				<string>Search agent chats</string>
 				<key>type</key>
@@ -363,7 +414,7 @@
 				<key>text</key>
 				<string>{query}</string>
 				<key>title</key>
-				<string>Agent Chats for cmux</string>
+				<string>Agent Launcher</string>
 			</dict>
 			<key>type</key>
 			<string>alfred.workflow.output.notification</string>
@@ -408,7 +459,7 @@
 				<key>subtext</key>
 				<string>Recent chats and new chats in one list</string>
 				<key>title</key>
-				<string>Agent chats in cmux</string>
+				<string>Agent chats</string>
 				<key>type</key>
 				<integer>0</integer>
 				<key>withspace</key>
@@ -508,46 +559,145 @@
 			<key>version</key>
 			<integer>2</integer>
 		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>conditions</key>
+				<array>
+					<dict>
+						<key>inputstring</key>
+						<string>{var:route}</string>
+						<key>matchcasesensitive</key>
+						<false/>
+						<key>matchmode</key>
+						<integer>0</integer>
+						<key>matchstring</key>
+						<string>terminal</string>
+						<key>outputlabel</key>
+						<string>Alfred's terminal</string>
+						<key>uid</key>
+						<string>A6E47C4A-0000-4000-8000-000000000010</string>
+					</dict>
+				</array>
+				<key>elselabel</key>
+				<string>Notification</string>
+				<key>hideelse</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.utility.conditional</string>
+			<key>uid</key>
+			<string>A6E47C4A-0000-4000-8000-000000000009</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>escaping</key>
+				<integer>0</integer>
+				<key>script</key>
+				<string>{query}</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.terminalcommand</string>
+			<key>uid</key>
+			<string>A6E47C4A-0000-4000-8000-000000000011</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>acceptsfiles</key>
+				<true/>
+				<key>acceptsmulti</key>
+				<integer>0</integer>
+				<key>acceptstext</key>
+				<true/>
+				<key>acceptsurls</key>
+				<true/>
+				<key>name</key>
+				<string>Start agent chat</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.trigger.universalaction</string>
+			<key>uid</key>
+			<string>A6E47C4A-0000-4000-8000-000000000012</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>argument</key>
+				<string></string>
+				<key>passthroughargument</key>
+				<false/>
+				<key>variables</key>
+				<dict>
+					<key>selection</key>
+					<string>{query}</string>
+				</dict>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.utility.argument</string>
+			<key>uid</key>
+			<string>A6E47C4A-0000-4000-8000-000000000013</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
 	</array>
 	<key>readme</key>
 	<string>## Setup
 
-In cmux Settings, open the Automation section and set Socket Control Mode to Automation. The default mode only lets programs started inside cmux control it, so Alfred is refused until you change it.
+Nothing to set up for Terminal, Warp, kitty, or WezTerm. iTerm2 and Ghostty ask once whether Alfred may control them; allow it. To use [cmux](https://cmux.com), open the Automation section of cmux Settings and set Socket Control Mode to Automation: the default mode refuses Alfred.
 
 ## Usage
 
-Start a coding-agent chat in a new [cmux](https://cmux.com) tab via the `agent` keyword. Type what you want done, then pick the project folder. Start with a folder's name to skip the list.
+Start a coding-agent chat in your terminal app via the `agent` keyword. Type what you want done, then pick the project folder. Start with a folder's name to skip the list.
 
 ![Starting a chat](images/new.png)
 
 * &lt;kbd&gt;↩&lt;/kbd&gt; Start the chat with the default agent.
 * &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Start it in Claude Code.
 * &lt;kbd&gt;⌥&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Start it in Codex.
-* &lt;kbd&gt;⌃&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Start it in Antigravity.
+* &lt;kbd&gt;⌃&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Start it in Gemini (Antigravity).
 * &lt;kbd&gt;⇧&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Start it in Grok.
 
-The chat opens in the sidebar item that already holds tabs for that folder, or in a new one. What you typed becomes the chat's first message.
+What you typed becomes the chat's first message. The chat opens in a new window of the terminal set under Open Chats In: Automatic uses the terminal you made your default (the app macOS opens shell scripts with); if you never picked one, cmux when you have it, else Terminal. With [cmux](https://cmux.com), it opens as a tab beside the other tabs for that folder.
 
 Name a model or effort in the note to start the chat on it: `sonnet fix the login bug`, `opus max: plan the migration`, or `fix the login bug, use sonnet at low effort`. The row shows both before you press &lt;kbd&gt;↩&lt;/kbd&gt;. A note that only mentions a model starts the chat as usual, and a modifier key still picks the agent.
 
-Search open and recent chats via the `chats` keyword.
+Search your recent chats via the `chats` keyword.
 
 ![Searching chats](images/chats.png)
 
-* &lt;kbd&gt;↩&lt;/kbd&gt; Switch to the chat's tab, or resume it in a new tab if it is closed.
+* &lt;kbd&gt;↩&lt;/kbd&gt; Resume the chat in a new window, or switch to its cmux tab if it is open there.
 * &lt;kbd&gt;⇥&lt;/kbd&gt; Write a message to the chat.
-* &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Copy the session ID.
+* &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Copy the chat's last reply (its session ID when there is no reply yet).
+* &lt;kbd&gt;⇧&lt;/kbd&gt; Preview the last reply with Quick Look.
 * &lt;kbd&gt;⌃&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; Reveal the chat's folder in Finder.
 
-After &lt;kbd&gt;⇥&lt;/kbd&gt;, type the message and press &lt;kbd&gt;↩&lt;/kbd&gt; to send it without leaving what you are doing, or &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; to send it and switch to the chat. A message to a closed chat resumes it in a new tab.
+After &lt;kbd&gt;⇥&lt;/kbd&gt;, type the message and press &lt;kbd&gt;↩&lt;/kbd&gt;. A closed chat resumes with your message as its next turn. A chat open in cmux gets the message without you leaving what you are doing; &lt;kbd&gt;⌘&lt;/kbd&gt;&lt;kbd&gt;↩&lt;/kbd&gt; sends it and switches to the chat.
 
 ![Messaging a chat](images/message.png)
 
-Do both from one list via the `cmux` keyword. With nothing typed it shows Open cmux, your recent chats, then a new chat in each folder. Type words to match chats and to start a chat with those words as its note, start with a folder's name to start a chat there, or start with `@` to message a chat.
+Do both from one list via the `cmux` keyword. Type words to match chats and to start a chat with those words as its note, start with a folder's name to start a chat there, or start with `@` to message a chat.
 
-Configure the Hotkeys for faster triggering.
+Configure the Hotkey for faster triggering. &lt;kbd&gt;⌃&lt;/kbd&gt;&lt;kbd&gt;⌥&lt;/kbd&gt;&lt;kbd&gt;A&lt;/kbd&gt; is a good choice: macOS doesn't use it.
 
-All three keywords, project folders, which agents you use, the default agent, extra arguments for each agent, and where new tabs open are set in the Workflow’s Configuration. Uncheck an agent you don’t use and its key and chats disappear.
+### What needs cmux
+
+Seeing which chats are open and what they are doing, switching to an open chat's tab, and messaging an open chat need cmux. Starting, finding, and resuming chats work in any of the supported terminals: Terminal, iTerm2, Ghostty, Warp, kitty, and WezTerm, plus any other app you set in Alfred's own Terminal preferences.
+
+### Add context
+
+Set Add Context to add a row that puts a model's suggestions below your note before the chat starts: what finished looks like, what to check, and how to prove it worked. Your note stays on top, word for word. With no folder named, the model also picks one. Claude Code and Codex use your own installed app and plan; an Anthropic API key is kept in your login Keychain, and the row asks for it the first time. If anything fails, the note goes out as typed. Off by default.
+
+Select text in any app and pick Start agent chat from Universal Actions to put it below your note.
+
+All three keywords, project folders, the terminal, which agents you use, the default agent, Add Context, extra arguments for each agent, and cmux tab placement are set in the Workflow’s Configuration. Uncheck an agent you don’t use and its key and chats disappear.
 </string>
 	<key>uidata</key>
 	<dict>
@@ -575,12 +725,14 @@ All three keywords, project folders, which agents you use, the default agent, ex
 		<key>A6E47C4A-0000-4000-8000-000000000004</key>
 		<dict>
 			<key>xpos</key>
-			<integer>700</integer>
+			<integer>880</integer>
 			<key>ypos</key>
-			<integer>220</integer>
+			<integer>300</integer>
 		</dict>
 		<key>A6E47C4A-0000-4000-8000-000000000005</key>
 		<dict>
+			<key>note</key>
+			<string>Suggested hotkey: ⌃⌥A</string>
 			<key>xpos</key>
 			<integer>30</integer>
 			<key>ypos</key>
@@ -606,6 +758,36 @@ All three keywords, project folders, which agents you use, the default agent, ex
 			<integer>30</integer>
 			<key>ypos</key>
 			<integer>400</integer>
+		</dict>
+		<key>A6E47C4A-0000-4000-8000-000000000009</key>
+		<dict>
+			<key>xpos</key>
+			<integer>680</integer>
+			<key>ypos</key>
+			<integer>220</integer>
+		</dict>
+		<key>A6E47C4A-0000-4000-8000-000000000011</key>
+		<dict>
+			<key>xpos</key>
+			<integer>880</integer>
+			<key>ypos</key>
+			<integer>120</integer>
+		</dict>
+		<key>A6E47C4A-0000-4000-8000-000000000012</key>
+		<dict>
+			<key>note</key>
+			<string>Selected text goes below your note</string>
+			<key>xpos</key>
+			<integer>-200</integer>
+			<key>ypos</key>
+			<integer>130</integer>
+		</dict>
+		<key>A6E47C4A-0000-4000-8000-000000000013</key>
+		<dict>
+			<key>xpos</key>
+			<integer>30</integer>
+			<key>ypos</key>
+			<integer>130</integer>
 		</dict>
 	</dict>
 	<key>userconfigurationconfig</key>
@@ -672,6 +854,60 @@ All three keywords, project folders, which agents you use, the default agent, ex
 			<string>textfield</string>
 			<key>variable</key>
 			<string>both_keyword</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
+				<string>auto</string>
+				<key>pairs</key>
+				<array>
+					<array>
+						<string>Automatic</string>
+						<string>auto</string>
+					</array>
+					<array>
+						<string>cmux</string>
+						<string>cmux</string>
+					</array>
+					<array>
+						<string>Terminal</string>
+						<string>terminal</string>
+					</array>
+					<array>
+						<string>iTerm2</string>
+						<string>iterm</string>
+					</array>
+					<array>
+						<string>Ghostty</string>
+						<string>ghostty</string>
+					</array>
+					<array>
+						<string>Warp</string>
+						<string>warp</string>
+					</array>
+					<array>
+						<string>kitty</string>
+						<string>kitty</string>
+					</array>
+					<array>
+						<string>WezTerm</string>
+						<string>wezterm</string>
+					</array>
+					<array>
+						<string>Alfred's Terminal setting</string>
+						<string>alfred</string>
+					</array>
+				</array>
+			</dict>
+			<key>description</key>
+			<string>Automatic uses the app macOS opens shell scripts with, else cmux if installed, else Terminal. Seeing which chats are open, switching to them and messaging an open chat need cmux; everything else works in any of these.</string>
+			<key>label</key>
+			<string>Open Chats In</string>
+			<key>type</key>
+			<string>popupbutton</string>
+			<key>variable</key>
+			<string>terminal</string>
 		</dict>
 		<dict>
 			<key>config</key>
@@ -761,7 +997,7 @@ All three keywords, project folders, which agents you use, the default agent, ex
 				<key>required</key>
 				<false/>
 				<key>text</key>
-				<string>Antigravity (Gemini)</string>
+				<string>Gemini (Antigravity)</string>
 			</dict>
 			<key>description</key>
 			<string></string>
@@ -807,7 +1043,7 @@ All three keywords, project folders, which agents you use, the default agent, ex
 						<string>codex</string>
 					</array>
 					<array>
-						<string>Antigravity</string>
+						<string>Gemini (Antigravity)</string>
 						<string>agy</string>
 					</array>
 					<array>
@@ -829,6 +1065,40 @@ All three keywords, project folders, which agents you use, the default agent, ex
 			<key>config</key>
 			<dict>
 				<key>default</key>
+				<string>off</string>
+				<key>pairs</key>
+				<array>
+					<array>
+						<string>Off</string>
+						<string>off</string>
+					</array>
+					<array>
+						<string>Claude Code</string>
+						<string>claude</string>
+					</array>
+					<array>
+						<string>Codex</string>
+						<string>codex</string>
+					</array>
+					<array>
+						<string>Anthropic API key</string>
+						<string>anthropic</string>
+					</array>
+				</array>
+			</dict>
+			<key>description</key>
+			<string>Adds a row that puts a model's suggestions below your note (what done looks like, what to check) and picks the folder if you named none. Your note stays word for word. Claude Code and Codex use your own login and plan; an Anthropic API key is kept in your Keychain, and the row asks for it the first time.</string>
+			<key>label</key>
+			<string>Add Context</string>
+			<key>type</key>
+			<string>popupbutton</string>
+			<key>variable</key>
+			<string>enhance</string>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>default</key>
 				<string>folder</string>
 				<key>pairs</key>
 				<array>
@@ -843,7 +1113,7 @@ All three keywords, project folders, which agents you use, the default agent, ex
 				</array>
 			</dict>
 			<key>description</key>
-			<string>Where a new chat's tab goes in the cmux sidebar.</string>
+			<string>cmux only: where a new chat's tab goes in the sidebar.</string>
 			<key>label</key>
 			<string>New Tabs Open</string>
 			<key>type</key>
@@ -862,7 +1132,7 @@ All three keywords, project folders, which agents you use, the default agent, ex
 				<string>Switch to cmux after opening a chat</string>
 			</dict>
 			<key>description</key>
-			<string>Off: new and resumed chats open in the background.</string>
+			<string>cmux only. Off: new and resumed chats open in the background.</string>
 			<key>label</key>
 			<string></string>
 			<key>type</key>
@@ -958,7 +1228,7 @@ All three keywords, project folders, which agents you use, the default agent, ex
 	<key>variablesdontexport</key>
 	<array/>
 	<key>version</key>
-	<string>1.3.0</string>
+	<string>2.0.0</string>
 	<key>webaddress</key>
 	<string>https://github.com/alectivism/cmux-agent-chats</string>
 </dict>

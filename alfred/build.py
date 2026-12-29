@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Build the Agent Chats for cmux workflow.
+"""Build the Agent Launcher workflow.
 
   python3 alfred/build.py            write alfred/workflow/info.plist and alfred/dist/Agent-Chats-for-cmux-<version>.alfredworkflow
   python3 alfred/build.py --install  also copy the workflow into Alfred's workflows folder (as its own workflow, by bundle id)
 
-The .alfredworkflow is a zip of workflow/ (info.plist, agentchats.py, icon.png, images/). Nothing else is bundled.
+The .alfredworkflow is a zip of workflow/ (info.plist, agentchats.py, agentfiles.py, the icons, images/). Nothing else
+is bundled.
 """
 import os
 import plistlib
@@ -14,14 +15,18 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WF = os.path.join(HERE, "workflow")
-VERSION = "1.3.0"
+VERSION = "2.0.0"
 BUNDLE = "com.alecfoster.cmux-agent-chats"
-NAME = "Agent Chats for cmux"
+NAME = "Agent Launcher"  # the bundle id keeps its old name, so Alfred updates copies installed as Agent Chats for cmux
 WEBSITE = "https://github.com/alectivism/cmux-agent-chats"
 PY = "/usr/bin/python3 ./agentchats.py"
 CMD, ALT, CTRL, SHIFT = 1048576, 524288, 262144, 131072
 U = {k: f"A6E47C4A-0000-4000-8000-{i:012d}" for i, k in enumerate(
-    ["new", "chats", "act", "notify", "hot_new", "hot_chats", "both", "hot_both"], start=1)}
+    ["new", "chats", "act", "notify", "hot_new", "hot_chats", "both", "hot_both", "route", "route_terminal", "terminal", "selection", "selection_vars"], start=1)}
+FILES = ["info.plist", "agentchats.py", "agentfiles.py", "icon.png", "new.png", "find.png"]
+# Each keyword's own icon in Alfred: green plus to start a chat, blue magnifier to find one, the workflow icon for both.
+OBJECT_ICONS = {"new": "new.png", "chats": "find.png", "both": "icon.png"}
+SUGGESTED_HOTKEY = "⌃⌥A"
 
 
 def script_filter(uid, keyword_var, mode, title, subtext, running):
@@ -54,6 +59,12 @@ CONFIG = [
     text("new_keyword", "New Chat Keyword", "agent", "Type this, then what you want done."),
     text("chats_keyword", "Search Keyword", "chats", "Type this to find, open or message a chat."),
     text("both_keyword", "Everything Keyword", "cmux", "Chats and folders in one list: pick a chat, or type a folder name and a note to start one."),
+    {"type": "popupbutton", "variable": "terminal", "label": "Open Chats In",
+     "description": "Automatic uses the app macOS opens shell scripts with, else cmux if installed, else Terminal. Seeing which chats are open, "
+                    "switching to them and messaging an open chat need cmux; everything else works in any of these.",
+     "config": {"default": "auto", "pairs": [["Automatic", "auto"], ["cmux", "cmux"], ["Terminal", "terminal"], ["iTerm2", "iterm"],
+                                             ["Ghostty", "ghostty"], ["Warp", "warp"], ["kitty", "kitty"], ["WezTerm", "wezterm"],
+                                             ["Alfred's Terminal setting", "alfred"]]}},
     {"type": "filepicker", "variable": "projects_folder", "label": "Projects Folder",
      "description": "Each folder inside it is a project you can start a chat in.",
      "config": {"default": "", "filtermode": 1, "placeholder": "~/Projects", "required": True}},
@@ -64,15 +75,21 @@ CONFIG = [
        "description": desc, "config": {"default": True, "required": False, "text": name}}
       for i, (a, name, desc) in enumerate([
           ("claude", "Claude Code", "Uncheck agents you don't use: their keys and chats disappear."),
-          ("codex", "Codex", ""), ("agy", "Antigravity (Gemini)", ""), ("grok", "Grok", "")])],
+          ("codex", "Codex", ""), ("agy", "Gemini (Antigravity)", ""), ("grok", "Grok", "")])],
     {"type": "popupbutton", "variable": "default_agent", "label": "Default Agent",
      "description": "Started by ↩. If it is turned off above, ↩ starts the first agent that is on.",
-     "config": {"default": "claude", "pairs": [["Claude Code", "claude"], ["Codex", "codex"], ["Antigravity", "agy"], ["Grok", "grok"]]}},
+     "config": {"default": "claude", "pairs": [["Claude Code", "claude"], ["Codex", "codex"], ["Gemini (Antigravity)", "agy"], ["Grok", "grok"]]}},
+    {"type": "popupbutton", "variable": "enhance", "label": "Add Context",
+     "description": "Adds a row that puts a model's suggestions below your note (what done looks like, what to check) and picks "
+                    "the folder if you named none. Your note stays word for word. Claude Code and Codex use your own login and "
+                    "plan; an Anthropic API key is kept in your Keychain, and the row asks for it the first time.",
+     "config": {"default": "off", "pairs": [["Off", "off"], ["Claude Code", "claude"], ["Codex", "codex"],
+                                            ["Anthropic API key", "anthropic"]]}},
     {"type": "popupbutton", "variable": "tab_placement", "label": "New Tabs Open",
-     "description": "Where a new chat's tab goes in the cmux sidebar.",
+     "description": "cmux only: where a new chat's tab goes in the sidebar.",
      "config": {"default": "folder", "pairs": [["With other tabs for the same folder", "folder"], ["In a new sidebar item", "new"]]}},
     {"type": "checkbox", "variable": "focus_cmux", "label": "",
-     "description": "Off: new and resumed chats open in the background.",
+     "description": "cmux only. Off: new and resumed chats open in the background.",
      "config": {"default": True, "required": False, "text": "Switch to cmux after opening a chat"}},
     text("claude_args", "Claude Code Arguments", "", "Added to every claude command, e.g. --permission-mode plan", False),
     text("codex_args", "Codex Arguments", "", "Added to every codex command, e.g. --model <model name>", False),
@@ -86,27 +103,42 @@ def build():
         readme = f.read()
     objects = [
         script_filter(U["new"], "new_keyword", "new", "New agent chat", "Type what you want done, then pick a folder", "…"),
-        script_filter(U["chats"], "chats_keyword", "chats", "Search agent chats", "Find, open or message a chat in cmux", "Reading chats…"),
+        script_filter(U["chats"], "chats_keyword", "chats", "Search agent chats", "Find, resume or message a chat", "Reading chats…"),
         {"uid": U["act"], "type": "alfred.workflow.action.script", "version": 2,
          "config": {"script": f"{PY} act", "type": 0, "scriptargtype": 1, "scriptfile": "", "concurrently": False, "escaping": 0}},
         {"uid": U["notify"], "type": "alfred.workflow.output.notification", "version": 1,
          "config": {"lastpathcomponent": False, "onlyshowifquerypopulated": True, "removeextension": False,
                     "text": "{query}", "title": NAME}},
-        script_filter(U["both"], "both_keyword", "both", "Agent chats in cmux", "Recent chats and new chats in one list", "Reading chats…"),
+        script_filter(U["both"], "both_keyword", "both", "Agent chats", "Recent chats and new chats in one list", "Reading chats…"),
         hotkey(U["hot_new"]), hotkey(U["hot_chats"]), hotkey(U["hot_both"]),
+        {"uid": U["route"], "type": "alfred.workflow.utility.conditional", "version": 1,
+         "config": {"conditions": [{"inputstring": "{var:route}", "matchcasesensitive": False, "matchmode": 0,
+                                    "matchstring": "terminal", "outputlabel": "Alfred's terminal", "uid": U["route_terminal"]}],
+                    "elselabel": "Notification", "hideelse": False}},
+        {"uid": U["terminal"], "type": "alfred.workflow.action.terminalcommand", "version": 1,
+         "config": {"escaping": 0, "script": "{query}"}},
+        {"uid": U["selection"], "type": "alfred.workflow.trigger.universalaction", "version": 1,
+         "config": {"name": "Start agent chat", "acceptstext": True, "acceptsurls": True, "acceptsfiles": True, "acceptsmulti": 0}},
+        {"uid": U["selection_vars"], "type": "alfred.workflow.utility.argument", "version": 1,
+         "config": {"argument": "", "passthroughargument": False, "variables": {"selection": "{query}"}}},
     ]
     mods = [0, CMD, ALT, CTRL, SHIFT]
     info = {
         "bundleid": BUNDLE, "name": NAME, "createdby": "Alec Foster", "version": VERSION, "webaddress": WEBSITE,
-        "description": "Start, find and message Claude Code, Codex, Antigravity and Grok chats in cmux",
+        "description": "Start, find and resume Claude Code, Codex, Gemini and Grok chats in your terminal, from a note",
         "category": "Productivity", "readme": readme, "objects": objects, "disabled": False,
         "connections": {U["new"]: [link(U["act"], m) for m in mods], U["chats"]: [link(U["act"], m) for m in mods],
                         U["both"]: [link(U["act"], m) for m in mods], U["hot_both"]: [link(U["both"])],
-                        U["act"]: [link(U["notify"])], U["hot_new"]: [link(U["new"])], U["hot_chats"]: [link(U["chats"])]},
-        "uidata": {U["hot_new"]: {"xpos": 30, "ypos": 40}, U["new"]: {"xpos": 230, "ypos": 40},
+                        U["act"]: [link(U["route"])], U["hot_new"]: [link(U["new"])], U["hot_chats"]: [link(U["chats"])],
+                        U["route"]: [dict(link(U["terminal"]), sourceoutputuid=U["route_terminal"]), link(U["notify"])],
+                        U["selection"]: [link(U["selection_vars"])], U["selection_vars"]: [link(U["new"])]},
+        "uidata": {U["hot_new"]: {"xpos": 30, "ypos": 40, "note": f"Suggested hotkey: {SUGGESTED_HOTKEY}"}, U["new"]: {"xpos": 230, "ypos": 40},
+                   U["route"]: {"xpos": 680, "ypos": 220}, U["terminal"]: {"xpos": 880, "ypos": 120},
+                   U["selection"]: {"xpos": -200, "ypos": 130, "note": "Selected text goes below your note"},
+                   U["selection_vars"]: {"xpos": 30, "ypos": 130},
                    U["hot_chats"]: {"xpos": 30, "ypos": 220}, U["chats"]: {"xpos": 230, "ypos": 220},
                    U["hot_both"]: {"xpos": 30, "ypos": 400}, U["both"]: {"xpos": 230, "ypos": 400},
-                   U["act"]: {"xpos": 480, "ypos": 220}, U["notify"]: {"xpos": 700, "ypos": 220}},
+                   U["act"]: {"xpos": 480, "ypos": 220}, U["notify"]: {"xpos": 880, "ypos": 300}},
         "userconfigurationconfig": CONFIG, "variablesdontexport": [],
     }
     with open(os.path.join(WF, "info.plist"), "wb") as f:
@@ -115,10 +147,13 @@ def build():
     if os.path.isdir(images):
         shutil.rmtree(os.path.join(WF, "images"), ignore_errors=True)
         shutil.copytree(images, os.path.join(WF, "images"))
+    for key, icon in OBJECT_ICONS.items():
+        shutil.copyfile(os.path.join(WF, icon), os.path.join(WF, U[key] + ".png"))
     os.makedirs(os.path.join(HERE, "dist"), exist_ok=True)
-    out = os.path.join(HERE, "dist", f"Agent-Chats-for-cmux-{VERSION}.alfredworkflow")
-    files = ["info.plist", "agentchats.py", "icon.png"] + [os.path.join("images", n) for n in sorted(os.listdir(os.path.join(WF, "images"))) if not n.startswith(".")] \
-        if os.path.isdir(os.path.join(WF, "images")) else ["info.plist", "agentchats.py", "icon.png"]
+    out = os.path.join(HERE, "dist", f"Agent-Launcher-{VERSION}.alfredworkflow")
+    files = FILES + [U[k] + ".png" for k in OBJECT_ICONS]
+    if os.path.isdir(os.path.join(WF, "images")):
+        files += [os.path.join("images", n) for n in sorted(os.listdir(os.path.join(WF, "images"))) if not n.startswith(".")]
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name in files:
             z.write(os.path.join(WF, name), name)
@@ -141,7 +176,7 @@ def install():
             continue
     target = target or os.path.join(folder, "user.workflow.A6E47C4A-C0DE-4A6E-8C4A-7C4A6E47C4A0")
     os.makedirs(target, exist_ok=True)
-    for name in ("info.plist", "agentchats.py", "icon.png"):
+    for name in FILES + [U[k] + ".png" for k in OBJECT_ICONS]:
         shutil.copy2(os.path.join(WF, name), os.path.join(target, name))
     if os.path.isdir(os.path.join(WF, "images")):
         shutil.rmtree(os.path.join(target, "images"), ignore_errors=True)
