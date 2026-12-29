@@ -14,7 +14,7 @@ Start a coding-agent chat in your terminal app via the `agent` keyword. Type wha
 * <kbd>⌃</kbd><kbd>↩</kbd> Start it in Gemini (Antigravity).
 * <kbd>⇧</kbd><kbd>↩</kbd> Start it in Grok.
 
-What you typed becomes the chat's first message. The chat opens in a new window of the terminal set under Open Chats In: Automatic uses the app macOS opens shell scripts with; when that isn't a terminal, it picks cmux if you have it, else Terminal. With [cmux](https://cmux.com), it opens as a tab beside the other tabs for that folder.
+What you typed becomes the chat's first message. The chat opens in a new window of the terminal set under Open Chats In: Automatic uses the terminal you made your default (the app macOS opens shell scripts with); if you never picked one, cmux when you have it, else Terminal. With [cmux](https://cmux.com), it opens as a tab beside the other tabs for that folder.
 
 Name a model or effort in the note to start the chat on it: `sonnet fix the login bug`, `opus max: plan the migration`, or `fix the login bug, use sonnet at low effort`. The row shows both before you press <kbd>↩</kbd>. A note that only mentions a model starts the chat as usual, and a modifier key still picks the agent.
 

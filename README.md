@@ -103,7 +103,7 @@ Start a chat via the `agent` keyword: type what you want done, then pick the pro
 
 #### Where chats open
 
-Open Chats In sets the app. Automatic uses the app macOS opens shell scripts with when it is one of those below; macOS has no other default-terminal setting, and apps that offer "make default" set this one. When it isn't, Automatic picks cmux if it is installed, so nothing changes for people who used this with cmux, and Terminal otherwise.
+Open Chats In sets the app. Automatic uses the app macOS opens shell scripts with when it is one of those below; macOS has no other default-terminal setting, and apps that offer "make default" set this one. If none is set, or it isn't one of those, Automatic picks cmux if it is installed and Terminal otherwise.
 
 | App | How the chat opens |
 |---|---|
