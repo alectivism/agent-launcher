@@ -42,8 +42,8 @@ Requires cmux 0.65 or newer (tested on 0.65.2) and a POSIX shell. The sidebars r
 Run these in a cmux tab: there the `cmux` command is on your `PATH` and allowed to control cmux. From another terminal, the files still install, and you reload them later from a cmux tab.
 
 ```sh
-git clone https://github.com/alectivism/cmux-agent-chats.git
-cd cmux-agent-chats
+git clone https://github.com/alectivism/agent-launcher.git
+cd agent-launcher
 sidebars/build.sh            # writes ~/.config/cmux/sidebars/*.js and runs `cmux sidebar reload`
 ```
 
@@ -74,7 +74,7 @@ Type a note in [Alfred](https://www.alfredapp.com) and a coding-agent chat start
 
 ### Download
 
-Get the `.alfredworkflow` file from the [latest release](https://github.com/alectivism/cmux-agent-chats/releases/latest) and open it. Alfred asks for your projects folder on install.
+Get the `.alfredworkflow` file from the [latest release](https://github.com/alectivism/agent-launcher/releases/latest) and open it. Alfred asks for your projects folder on install.
 
 ### Requirements
 

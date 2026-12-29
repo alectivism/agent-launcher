@@ -1230,6 +1230,6 @@ All three keywords, project folders, the terminal, which agents you use, the def
 	<key>version</key>
 	<string>2.0.0</string>
 	<key>webaddress</key>
-	<string>https://github.com/alectivism/cmux-agent-chats</string>
+	<string>https://github.com/alectivism/agent-launcher</string>
 </dict>
 </plist>
