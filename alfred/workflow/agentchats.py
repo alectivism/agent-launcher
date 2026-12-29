@@ -558,7 +558,11 @@ class TerminalError(Exception):
 
 def osascript(script, *args):
     """Run AppleScript with arguments (read by `on run argv`). Arguments never become AppleScript code."""
-    res = subprocess.run(["osascript", "-", *args], input=script, capture_output=True, text=True, timeout=30)
+    try:
+        res = subprocess.run(["osascript", "-", *args], input=script, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise TerminalError("macOS is probably asking whether Alfred may control the terminal. Click OK in that box "
+                            "(or allow it in System Settings, Privacy & Security, Automation), then try again.")
     if res.returncode:
         err = (res.stderr or "").strip()
         if "-1743" in err or "not allowed" in err.lower():

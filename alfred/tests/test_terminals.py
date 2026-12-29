@@ -112,6 +112,13 @@ class Terminals(unittest.TestCase):
                 ac.osascript(ac.ITERM, "/x")
         self.assertIn("Automation", str(e.exception))
 
+    def test_unanswered_permission_box_is_explained(self):
+        hung = ac.subprocess.TimeoutExpired(["osascript"], 60)
+        with mock.patch.object(ac.subprocess, "run", side_effect=hung):
+            with self.assertRaises(ac.TerminalError) as e:
+                ac.osascript(ac.GHOSTTY, "/x", "/y")
+        self.assertIn("Click OK", str(e.exception))
+
     def test_route_keeps_errors_away_from_the_terminal(self):
         self.assertEqual(json.loads(ac.act_output("cmux is not running", ""))["alfredworkflow"]["variables"]["route"], "notify")
         out = json.loads(ac.act_output("", "/bin/sh '/x y/chat.sh'"))["alfredworkflow"]
