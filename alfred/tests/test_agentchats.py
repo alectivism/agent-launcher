@@ -39,8 +39,7 @@ class Launcher(unittest.TestCase):
         self.env.stop()
 
     def run_launcher(self, agent, argv, path=None):
-        cmd = ac.launcher(agent, argv)
-        script = cmd.split(" ", 1)[1].strip("'")
+        script = ac.launcher(agent, argv)
         res = subprocess.run(["/bin/sh", script], capture_output=True, text=True,
                              env={"PATH": path or f"{self.bin}:/usr/bin:/bin", "HOME": self.tmp})
         self.assertFalse(os.path.exists(script), "the launcher deletes itself")
@@ -73,7 +72,7 @@ class Launcher(unittest.TestCase):
         with mock.patch.dict(os.environ, {"claude_args": "--model opus --append-system-prompt 'be brief'"}):
             self.assertEqual(ac.new_chat_argv("claude", "hi"), ["--model", "opus", "--append-system-prompt", "be brief", "--", "hi"])
         with mock.patch.dict(os.environ, {"codex_args": "--model 'gpt"}):
-            self.assertIn("extra arguments", ac.do_new("codex", self.tmp, "hi"))
+            self.assertIn("extra arguments", ac.do_new("codex", self.tmp, "hi")[0])
 
 
 class Arguments(unittest.TestCase):
@@ -181,8 +180,8 @@ class NamedModel(unittest.TestCase):
                 "alt": ("codex", ["-c", 'model_reasoning_effort="low"', "--", note]), "ctrl": ("agy", ["-i", note])}
         for key, (agent, argv) in want.items():
             variables = (row["mods"][key] if key else row)["variables"]
-            with mock.patch.dict(os.environ, variables), mock.patch.object(ac, "open_tab") as opened:
-                self.assertEqual(ac.act(), "")
+            with mock.patch.dict(os.environ, variables), mock.patch.object(ac, "open_chat", return_value="") as opened:
+                self.assertEqual(ac.act(), ("", ""))
             self.assertEqual(opened.call_args[0][1:3], (agent, argv))
 
 
@@ -234,7 +233,7 @@ class Folders(unittest.TestCase):
             self.assertFalse(item["mods"]["cmd"]["valid"])
             self.assertEqual(item["mods"]["ctrl"]["variables"]["agent"], "agy")
             self.assertNotIn("Grok", item["subtitle"])
-            self.assertIn("turned off", ac.do_new("grok", self.tmp, "hi"))
+            self.assertIn("turned off", ac.do_new("grok", self.tmp, "hi")[0])
         with mock.patch.dict(os.environ, {f"use_{a}": "0" for a in ac.AGENTS}):
             self.assertEqual(ac.new_items("hi")[0]["title"], "Turn on at least one agent")
             self.assertEqual(ac.script_filter("chats", "")["items"][0]["title"], "Turn on at least one agent")
@@ -242,8 +241,11 @@ class Folders(unittest.TestCase):
     def test_cmux_keyword_lists_chats_and_folders(self):
         chat = {"key": "claude:11111111-aaaa", "agent": "claude", "id": "11111111-aaaa", "title": "Fix login",
                 "cwd": os.path.join(self.tmp, "other"), "ts": 100}
-        items = ac.both_items("", [chat])
+        with mock.patch.object(ac, "cmux_path", return_value="/x/cmux"):
+            items = ac.both_items("", [chat])
         self.assertEqual([i["title"] for i in items[:2]], ["Open cmux", "Fix login"])
+        with mock.patch.object(ac, "cmux_path", return_value=""):
+            self.assertEqual(ac.both_items("", [chat])[0]["title"], "Fix login", "no Open cmux row without cmux")
         self.assertTrue(any(i.get("variables", {}).get("action") == "new" for i in items))
         items = ac.both_items("login", [chat])
         self.assertEqual(items[0]["title"], "Fix login")
@@ -274,6 +276,13 @@ VAULT = {"sessions": [
 
 
 class Chats(unittest.TestCase):
+    def setUp(self):  # keep the real cache of seen chats out of these tests
+        self.seen = mock.patch.object(ac, "SEEN_CACHE", os.path.join(tempfile.mkdtemp(), "seen.json"))
+        self.seen.start()
+
+    def tearDown(self):
+        self.seen.stop()
+
     def test_open_chats_ignore_ended_unknown_and_bad_ids(self):
         live = ac.open_chats(CURRENT["items"])
         self.assertEqual(list(live), ["11111111-aaaa"])
@@ -298,10 +307,21 @@ class Chats(unittest.TestCase):
         self.assertIn("Automation", ac.error_item(ac.CmuxError("denied"))["subtitle"])
 
     def test_script_filter_survives_missing_cmux(self):
-        with mock.patch.object(ac, "cmux_path", return_value=""), mock.patch.object(ac, "recent_chats", return_value=([], False)):
+        with mock.patch.dict(os.environ, {"terminal": "cmux"}), mock.patch.object(ac, "cmux_path", return_value=""), \
+                mock.patch.object(ac, "recent_chats", return_value=([], False)):
             out = ac.script_filter("chats", "")
         self.assertEqual(out["items"][0]["title"], "cmux is not installed")
         json.dumps(out)
+
+    def test_without_cmux_chats_still_list(self):
+        row = {"key": "codex:44444444-dddd", "agent": "codex", "id": "44444444-dddd", "cwd": "/home/sample/app", "title": "Tidy", "ts": 1}
+        with mock.patch.dict(os.environ, {"terminal": "terminal"}), mock.patch.object(ac, "cmux_path", return_value=""), \
+                mock.patch.object(ac, "recent_chats", return_value=([row], False)):
+            out = ac.script_filter("chats", "")
+            send = ac.chat_items("@44444444 go on", [row])[0]
+        self.assertEqual(out["items"][0]["title"], "Tidy")
+        self.assertEqual(out["items"][0]["icon"], ac.FIND_ICON)
+        self.assertIn("a new Terminal window", send["subtitle"])
 
     def test_only_a_foreground_agent_counts(self):
         ps = mock.Mock(stdout="Ss   -zsh\nS+   /home/sample/.local/bin/claude\n")
