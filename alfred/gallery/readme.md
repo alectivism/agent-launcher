@@ -14,7 +14,7 @@ Start a coding-agent chat in your terminal app via the `agent` keyword. Type wha
 * <kbd>⌃</kbd><kbd>↩</kbd> Start it in Gemini (Antigravity).
 * <kbd>⇧</kbd><kbd>↩</kbd> Start it in Grok.
 
-What you typed becomes the chat's first message. The chat opens in a new window of the terminal set under Open Chats In: Automatic uses the app macOS opens shell scripts with, or Terminal when none is set. With [cmux](https://cmux.com), it opens as a tab beside the other tabs for that folder.
+What you typed becomes the chat's first message. The chat opens in a new window of the terminal set under Open Chats In: Automatic uses the app macOS opens shell scripts with; when that isn't a terminal, it picks cmux if you have it, else Terminal. With [cmux](https://cmux.com), it opens as a tab beside the other tabs for that folder.
 
 Name a model or effort in the note to start the chat on it: `sonnet fix the login bug`, `opus max: plan the migration`, or `fix the login bug, use sonnet at low effort`. The row shows both before you press <kbd>↩</kbd>. A note that only mentions a model starts the chat as usual, and a modifier key still picks the agent.
 
@@ -39,8 +39,10 @@ Configure the Hotkey for faster triggering. <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</
 
 Seeing which chats are open and what they are doing, switching to an open chat's tab, and messaging an open chat need cmux. Starting, finding, and resuming chats work in any of the supported terminals: Terminal, iTerm2, Ghostty, Warp, kitty, and WezTerm, plus any other app you set in Alfred's own Terminal preferences.
 
-### Fuller brief
+### Add context
 
-Set Fuller Brief to Claude Code or Codex to add a row that turns your note into a fuller brief before the chat starts. Your own installed app writes it in the new window, with its own login and plan and no API key. It gets the note and your folder names; Claude Code runs with its tools off and Codex runs read-only in an empty folder. With no folder named, it also picks the folder. Off by default.
+Set Add Context to add a row that puts a model's suggestions below your note before the chat starts: what finished looks like, what to check, and how to prove it worked. Your note stays on top, word for word. With no folder named, the model also picks one. Claude Code and Codex use your own installed app and plan; an Anthropic API key is kept in your login Keychain, and the row asks for it the first time. If anything fails, the note goes out as typed. Off by default.
 
-All three keywords, project folders, the terminal, which agents you use, the default agent, extra arguments for each agent, and cmux tab placement are set in the Workflow’s Configuration. Uncheck an agent you don’t use and its key and chats disappear.
+Select text in any app and pick Start agent chat from Universal Actions to put it below your note.
+
+All three keywords, project folders, the terminal, which agents you use, the default agent, Add Context, extra arguments for each agent, and cmux tab placement are set in the Workflow’s Configuration. Uncheck an agent you don’t use and its key and chats disappear.

@@ -138,8 +138,10 @@ class DefaultTerminal(unittest.TestCase):
         self.assertEqual(self.detect([{"LSHandlerContentType": "public.unix-executable", "LSHandlerRoleAll": "com.microsoft.VSCode"}]), "terminal")
         self.assertEqual(self.detect([{"LSHandlerContentType": "public.unix-executable", "LSHandlerRoleAll": "net.kovidgoyal.kitty"}]), "terminal")
         self.assertEqual(self.detect([]), "terminal")
-        with mock.patch.object(ac, "LS_PLIST", os.path.join(self.tmp, "none")):
+        with mock.patch.object(ac, "LS_PLIST", os.path.join(self.tmp, "none")), mock.patch.object(ac, "cmux_path", return_value=""):
             self.assertEqual(ac.default_terminal(), "terminal")
+        with mock.patch.object(ac, "LS_PLIST", os.path.join(self.tmp, "none")), mock.patch.object(ac, "cmux_path", return_value="/x/cmux"):
+            self.assertEqual(ac.default_terminal(), "cmux", "people who used this with cmux keep it")
 
     def test_setting_wins(self):
         with mock.patch.dict(os.environ, {"terminal": "wezterm"}):
@@ -148,57 +150,156 @@ class DefaultTerminal(unittest.TestCase):
             self.assertEqual(ac.terminal_choice(), "warp")
 
 
+ANSWER = None  # set per test: what the stand-in model answers
+
+
 class Brief(unittest.TestCase):
+    """Add Context: the note goes out word for word, a model's context below it, and any failure sends the note as typed."""
+
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
         self.a, self.b = os.path.join(self.tmp, "web"), os.path.join(self.tmp, "api")
         os.makedirs(self.a)
         os.makedirs(self.b)
+        self.answer = {"folder": self.b, "goal": "An empty cart checks out without a 500.", "cover": ["the cart total code", 5],
+                       "further": [], "done": ["an empty cart reaches the receipt page"], "effort": "high"}
 
     def cli(self, body):
         return make_bin(os.path.join(self.tmp, "cli"), "claude", "#!/bin/sh\ncat >/dev/null\n" + body)
 
+    def answering(self, data):
+        return self.cli("printf '%s' " + shlex.quote(json.dumps(data)) + "\n")
+
     def test_answer_json_tolerates_fences_and_chatter(self):
-        self.assertEqual(ac.answer_json('```json\n{"brief": "x"}\n```'), {"brief": "x"})
-        self.assertEqual(ac.answer_json('Sure! {"brief": "y", "folder": ""} hope that helps'), {"brief": "y", "folder": ""})
+        self.assertEqual(ac.answer_json('```json\n{"goal": "x"}\n```'), {"goal": "x"})
+        self.assertEqual(ac.answer_json('Sure! {"goal": "y", "folder": ""} hope that helps'), {"goal": "y", "folder": ""})
         self.assertEqual(ac.answer_json("no json"), {})
         self.assertEqual(ac.answer_json("[1, 2]"), {})
 
-    def test_brief_and_folder(self):
-        exe = self.cli(f"printf '%s' '{json.dumps({'folder': self.b, 'brief': 'Fix the login bug.'})}'\n")
-        self.assertEqual(ac.expand("claude", exe, "login bug", "", [self.a, self.b]), ("Fix the login bug.", self.b, ""))
-        exe = self.cli(f"printf '%s' '{json.dumps({'folder': '/etc', 'brief': 'x'})}'\n")
-        self.assertEqual(ac.expand("claude", exe, "n", "", [self.a])[1], "", "a folder outside the list is ignored")
+    def test_context_folder_and_effort(self):
+        context, folder, effort, why = ac.expand("claude", self.answering(self.answer), "cart 500", "", [self.a, self.b])
+        self.assertEqual((folder, effort, why), (self.b, "high", ""))
+        self.assertEqual(context, ac.ADDED + "\nFinished means: An empty cart checks out without a 500.\n"
+                                  "Look at:\n- the cart total code\nCheck it by:\n- an empty cart reaches the receipt page")
+        self.answer.update(folder="/etc", effort="ultra-max")
+        _, folder, effort, _ = ac.expand("claude", self.answering(self.answer), "n", "", [self.a])
+        self.assertEqual((folder, effort), ("", ""), "a folder outside the list and an unknown effort are ignored")
 
     def test_failures_fall_back(self):
-        self.assertIn("did not answer", ac.expand("claude", self.cli("echo nonsense\n"), "n", "", [self.a])[2])
-        self.assertIn("longer than 1", ac.expand("claude", self.cli("sleep 5\n"), "n", "", [self.a], timeout=1)[2])
-        self.assertIn("error", ac.expand("claude", self.cli("echo boom >&2; exit 3\n"), "n", "", [self.a])[2])
-        self.assertIn("could not start", ac.expand("claude", os.path.join(self.tmp, "nope"), "n", "", [self.a])[2])
+        self.assertIn("expected shape", ac.expand("claude", self.cli("echo nonsense\n"), "n", "", [self.a])[3])
+        self.assertIn("longer than 1", ac.expand("claude", self.cli("sleep 5\n"), "n", "", [self.a], timeout=1)[3])
+        self.assertIn("error", ac.expand("claude", self.cli("echo boom >&2; exit 3\n"), "n", "", [self.a])[3])
+        self.assertIn("could not start", ac.expand("claude", os.path.join(self.tmp, "nope"), "n", "", [self.a])[3])
+
+    def serve(self, handler_body):
+        """A stand-in Messages API on 127.0.0.1 that records requests."""
+        import http.server
+        import threading
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("content-length", 0))
+                seen.append((self.path, {k.lower(): v for k, v in self.headers.items()}, json.loads(self.rfile.read(length) or b"{}")))
+                handler_body(self)
+
+            def log_message(self, *a):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}/v1/messages", seen
+
+    def test_api_key_path(self):
+        reply = json.dumps({"content": [{"type": "text", "text": json.dumps(self.answer)}]}).encode()
+
+        def ok(h):
+            h.send_response(200)
+            h.end_headers()
+            h.wfile.write(reply)
+        url, seen = self.serve(ok)
+        with mock.patch.dict(os.environ, {"AGENT_LAUNCHER_API_URL": url}), mock.patch.object(ac, "read_key", return_value="sk-ant-test-123"):
+            context, folder, _, why = ac.expand("anthropic", "", "cart 500", "", [self.a, self.b])
+        self.assertEqual((folder, why), (self.b, ""))
+        self.assertIn("Finished means:", context)
+        self.assertEqual(seen[0][1].get("x-api-key"), "sk-ant-test-123")
+        self.assertTrue(seen[0][2]["model"].startswith("claude-"))
+
+    def test_api_errors_and_redirects_keep_the_key_home(self):
+        def deny(h):
+            h.send_response(401)
+            h.end_headers()
+        url, _ = self.serve(deny)
+        with mock.patch.dict(os.environ, {"AGENT_LAUNCHER_API_URL": url}), mock.patch.object(ac, "read_key", return_value="sk-ant-x"):
+            self.assertIn("check your key", ac.expand("anthropic", "", "n", "", [self.a])[3])
+        other, elsewhere = self.serve(lambda h: (h.send_response(200), h.end_headers()))
+
+        def move(h):
+            h.send_response(307)
+            h.send_header("Location", other)
+            h.end_headers()
+        url, _ = self.serve(move)
+        with mock.patch.dict(os.environ, {"AGENT_LAUNCHER_API_URL": url}), mock.patch.object(ac, "read_key", return_value="sk-ant-x"):
+            self.assertIn("307", ac.expand("anthropic", "", "n", "", [self.a])[3])
+        self.assertEqual(elsewhere, [], "a redirect never carries the key anywhere")
+        with mock.patch.object(ac, "read_key", return_value=""):
+            self.assertIn("no Anthropic API key", ac.expand("anthropic", "", "n", "", [self.a])[3])
 
     def test_end_to_end_in_the_window(self):
-        exe = self.cli(f"printf '%s' '{json.dumps({'folder': self.b, 'brief': 'Brief: it`s $(rm -rf /) fine'})}'\n")
+        exe = self.answering(self.answer)
         agent_dir = os.path.join(self.tmp, "agents")
         make_bin(agent_dir, "claude")
         job = os.path.join(self.tmp, "job.json")
-        argv = ac.new_chat_argv("claude", ac.NOTE_SLOT, "t")
+        note = "the cart `id` $(rm -rf /) returns 500"
         with open(job, "w") as f:
-            json.dump({"agent": "claude", "argv": argv, "note": "login bug", "folder": "", "folders": [self.a, self.b],
-                       "cli": "claude", "cli_path": exe}, f)
+            json.dump({"agent": "claude", "argv": ac.new_chat_argv("claude", ac.NOTE_SLOT, "t"), "note": note,
+                       "selection": "Error: 500 at /checkout", "folder": "", "folders": [self.a, self.b],
+                       "how": "claude", "cli_path": exe, "model": "", "effort": ""}, f)
         res = subprocess.run(["/usr/bin/python3", ac.__file__, "brief", job], capture_output=True, text=True,
                              env={"PATH": f"{agent_dir}:/usr/bin:/bin", "HOME": self.tmp}, cwd=self.tmp, stdin=subprocess.DEVNULL)
-        lines = res.stdout.splitlines()
-        self.assertIn("PWD:" + self.b, lines)
-        self.assertEqual(lines[-1], "Brief: it`s $(rm -rf /) fine")
+        out = res.stdout
+        self.assertIn("PWD:" + self.b, out)
+        args = out.split("PWD:" + self.b + "\n", 1)[1]
+        self.assertIn("--effort\nhigh\n--\n" + note + "\n\nSelected text (copied from another app", args, "note first, verbatim")
+        self.assertTrue(args.rstrip("\n").endswith("Check it by:\n- an empty cart reaches the receipt page"))
         self.assertFalse(os.path.exists(job), "the job file holds the note: it is deleted")
 
-    def test_row_only_when_turned_on(self):
-        with mock.patch.dict(os.environ, {"expand_with": "off", "default_agent": "claude"}):
+    def test_effort_never_overrides_the_person(self):
+        argv = ac.new_chat_argv("claude", ac.NOTE_SLOT, "t")
+        self.assertEqual(ac.with_effort(argv, "claude", "xhigh")[-4:], ["--effort", "xhigh", "--", ac.NOTE_SLOT])
+        self.assertEqual(ac.with_effort(["--effort", "low", "--", ac.NOTE_SLOT], "claude", "high"), ["--effort", "low", "--", ac.NOTE_SLOT])
+        self.assertEqual(ac.with_effort(["-i", ac.NOTE_SLOT], "agy", "high"), ["-i", ac.NOTE_SLOT], "Antigravity takes no effort")
+
+    def test_rows(self):
+        with mock.patch.dict(os.environ, {"enhance": "off", "default_agent": "claude"}):
             self.assertEqual(ac.brief_row("fix it", self.a), [])
-        with mock.patch.dict(os.environ, {"expand_with": "codex", "default_agent": "claude"}):
+        with mock.patch.dict(os.environ, {"enhance": "codex", "default_agent": "claude"}):
             row = ac.brief_row("fix it", self.a)[0]
         self.assertEqual(row["variables"]["action"], "brief")
-        self.assertIn("Codex", row["title"])
+        self.assertNotIn("selection", row["variables"], "a row must not blank the Universal Action's selection")
+        with mock.patch.dict(os.environ, {"enhance": "anthropic"}), mock.patch.object(ac, "has_key", return_value=False):
+            self.assertEqual(ac.brief_row("fix it")[0]["variables"]["action"], "set_key")
+
+    def test_saving_the_key_keeps_it_out_of_arguments(self):
+        calls = []
+
+        def run(argv, **kw):
+            calls.append((argv, kw.get("input") or ""))
+            out = "sk-ant-api03-" + "a" * 40 + "\n" if argv[0] == "osascript" else ""
+            return mock.Mock(returncode=0, stdout=out, stderr="")
+        with mock.patch.object(ac.subprocess, "run", side_effect=run), mock.patch.object(ac, "read_key", return_value="sk-ant-api03-" + "a" * 40):
+            self.assertIn("Saved", ac.save_key())
+        self.assertFalse(any("sk-ant" in " ".join(argv) for argv, _ in calls), "the key never appears in a process list")
+        self.assertIn("sk-ant-api03-", calls[-1][1])
+        with mock.patch.object(ac.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="hello world\n", stderr="")):
+            self.assertIn("doesn't look like", ac.save_key())
+        with mock.patch.object(ac.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="User canceled. (-128)")):
+            self.assertEqual(ac.save_key(), "No key saved")
+
+    def test_opening_message(self):
+        self.assertEqual(ac.opening("fix it"), "fix it")
+        self.assertEqual(ac.opening("fix it", "", ac.ADDED + "\nLook at:\n- x"), "fix it\n\n" + ac.ADDED + "\nLook at:\n- x")
 
 
 class Paths(unittest.TestCase):
