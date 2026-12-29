@@ -139,7 +139,7 @@ Set Add Context and the list gains a row, Add context with …, then start. Pick
 | Add Context | Who writes the block | Cost |
 |---|---|---|
 | Claude Code | your installed `claude`, with its tools, MCP servers, and hooks off, in an empty temporary folder | your Claude plan |
-| Codex | your installed `codex`, read-only and unsaved, in an empty temporary folder | your ChatGPT plan |
+| Codex | your installed `codex`, read-only and unsaved, in an empty temporary folder, with your own Codex settings and MCP servers; slower, about a minute on our test Mac | your ChatGPT plan |
 | Anthropic API key | one request to `api.anthropic.com` (model `claude-sonnet-5-6`; set a workflow variable `anthropic_model` to change it) | billed per request to your API account |
 
 The model gets your note and your folder names, nothing else. The first time you use the API key option, the row asks for your key in a hidden box and keeps it in your login Keychain (item `com.alecfoster.agent-launcher`), never in Alfred's settings. To change or remove it, open Keychain Access and search for agent-launcher.
