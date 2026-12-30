@@ -37,6 +37,8 @@ This part needs a job on your Mac, which this repo doesn't include, because a si
 
 The sidebar checks each entry against what cmux says now: an agent at work is Running unless its chat has asked you something, and an entry is ignored once its tab has another session, a newer prompt, or a turn that ended after `read`. Without the job, the lists go by cmux's own states.
 
+To have one chat open, message, wait for and close other agent chats, install the `chat-orchestrator` plugin from [cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation): `claude plugin install chat-orchestrator --marketplace alectivism/cross-model-agent-delegation`. The plugin and this repo don't depend on each other; each works without the other.
+
 ### Install
 
 Requires cmux 0.65 or newer (tested on 0.65.2) and a POSIX shell. The sidebars read only what cmux reports about its own tabs and call five cmux methods when you click: `workspace.select`, `surface.focus` and `sidebar.custom.select` on a row or the switcher, `surface.close` and `workspace.close` on an X. They need no socket setting and no other software; tapping a pull request or server link opens it in your browser.
