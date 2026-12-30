@@ -11,8 +11,8 @@ const READ = 10000;
 const signal = (value) => [() => value, (next) => { value = next; }];
 
 // Returns look(tab, agents, now): one chat's state and list. Calls share the sidebar's memory until the next load.
-function load(chat) {
-  const feed = chat === undefined ? "null" : JSON.stringify({ read: READ, chats: chat ? { TAB: { id: "s1", why: "why", at: 9000, ...chat } } : {} });
+function load(chat, more) {
+  const feed = chat === undefined ? "null" : JSON.stringify({ read: READ, ...more, chats: chat ? { TAB: { id: "s1", why: "why", at: 9000, ...chat } } : {} });
   const source = LIB.replace("const FEED = null;", `const FEED = ${feed};`);
   assert.notStrictEqual(chat !== undefined && source === LIB, true, "lib.js lost its FEED line");
   let state = {};
@@ -76,6 +76,15 @@ test("cmux touching an idle chat doesn't move it for five minutes", () => {
   assert.strictEqual(look({}, touched, READ + 480).list, "none");
 });
 
+test("a touch between the reading and the last check doesn't move a chat, another turn does", () => {
+  const look = (chat, at) => load(chat, { checked: READ + 20 })({}, [{ lastActivityAt: READ + at }]).list;
+  assert.strictEqual(look({ kind: "done" }, 10), "done", "say, Claude Code wrote its recap");
+  assert.strictEqual(look({ kind: "done" }, 25), "none", "after the check");
+  assert.strictEqual(look({ kind: "done", later: true }, 10), "none");
+  assert.strictEqual(look({ kind: "prompt" }, 10), "none", "the prompt may have been answered");
+  assert.strictEqual(load({ kind: "done" }, { checked: READ + 20 })({ latestAt: READ + 10 }).list, "none", "a prompt was sent");
+});
+
 test("shells, closed agents and chats cmux doesn't list", () => {
   assert.strictEqual(load(null)({}, []).state, "shell");
   assert.strictEqual(load({ kind: "done" })({}, [{ status: "ended", lastActivityAt: READ + 1 }]).state, "shell");
@@ -115,12 +124,14 @@ function closing(tabs = {}) {
   const feed = { read: READ, chats: Object.fromEntries(Object.entries(kinds).map(([t, kind]) => [t, { id: "s" + t, kind, why: "why", at: 9000 }])) };
   const open = { w: ["A", "B"], x: ["C"] };
   const data = { clock: () => ({ epoch: now }), workspaces: () => Object.entries(open).filter(([, ids]) => ids.length).map(([id, ids]) => ({ id, directory: "/Users/me/" + id, agents: [],
-    tabs: ids.map((t) => ({ id: t, surfaceId: "surface-" + t, title: t, ...tabs[t] })) })) };
+    selected: ids.some((t) => (tabs[t] || {}).focused), tabs: ids.map((t) => ({ id: t, surfaceId: "surface-" + t, title: t, ...tabs[t] })) })) };
   const source = LIB.replace("const FEED = null;", `const FEED = ${JSON.stringify(feed)};`);
-  const lib = new Function("data", "computed", "signal", "cmux", "Date", source + "\nreturn { allChats, closeChat, askingKey };")(
+  const lib = new Function("data", "computed", "signal", "cmux", "Date", source + "\nreturn { allChats, buckets, closeChat, closeAllSafe, closeAllQuestion, askingKey };")(
     data, (fn) => fn, signal, (method, params) => calls.push([method, params.surface_id || params.workspace_id, params.force]), { now: () => now * 1000 });
   const titles = () => lib.allChats().map((c) => c.title).join("");
-  return { calls, open, titles, at: (t) => { now = t; }, asks: () => lib.askingKey(), click: (t) => lib.closeChat(lib.allChats().find((c) => c.title === t)) };
+  return { calls, open, titles, tabs, at: (t) => { now = t; }, asks: () => lib.askingKey(), click: (t) => lib.closeChat(lib.allChats().find((c) => c.title === t)),
+    clickAll: () => lib.closeAllSafe(), question: () => lib.closeAllQuestion(), failed: () => lib.allChats().filter((c) => c.failed).map((c) => c.title).join(""),
+    done: () => lib.buckets(lib.allChats()).done.map((c) => c.title).join("") };
 }
 
 test("the X closes a chat that is safe to close at once, and the workspace with its last chat", () => {
@@ -171,4 +182,71 @@ test("a chat cmux did not close comes back after ten seconds", () => {
   assert.strictEqual(s.titles(), "BC");
   s.at(20011);
   assert.strictEqual(s.titles(), "ABC");
+});
+
+test("opening a chat, which clears its unread mark, leaves it and its neighbours where they are", () => {
+  const tabs = { A: { hasUnread: true }, B: { focused: true } };
+  const s = closing(tabs);
+  const before = s.done();
+  tabs.A = { focused: true };
+  tabs.B = {};
+  assert.strictEqual(s.done(), before);
+  assert.strictEqual(before.length, 2);
+});
+
+test("the X of the heading asks with the number, then closes every chat that is safe to close and no other", () => {
+  const s = closing();
+  s.clickAll();
+  assert.deepStrictEqual([s.calls, s.asks(), s.question()], [[], "all", "Close 2?"]);
+  s.at(20002);
+  s.clickAll();
+  assert.deepStrictEqual([s.calls, s.titles(), s.asks()], [[["surface.close", "surface-A", true], ["workspace.close", "w", true]], "C", ""]);
+});
+
+test("a double-click on it only asks, and the question goes away after five seconds", () => {
+  const s = closing();
+  s.clickAll();
+  s.at(20000.2);
+  s.clickAll();
+  s.at(20006);
+  s.clickAll();
+  assert.deepStrictEqual([s.calls, s.titles()], [[], "ABC"]);
+});
+
+test("a chat that got a new prompt after the first click stays open", () => {
+  const tabs = {};
+  const s = closing(tabs);
+  s.clickAll();
+  tabs.A = { latestAt: 20001 };
+  s.at(20002);
+  assert.strictEqual(s.question(), "Close 1?");
+  s.clickAll();
+  assert.deepStrictEqual(s.calls, [["surface.close", "surface-B", true]]);
+});
+
+test("the open chat closes last, and servers are named first", () => {
+  const s = closing({ A: { focused: true, ports: [3000] } });
+  s.clickAll();
+  assert.strictEqual(s.question(), "Close 2, stop 1 server?");
+  s.at(20001);
+  s.clickAll();
+  assert.deepStrictEqual(s.calls.map((c) => c.slice(0, 2)), [["surface.close", "surface-B"], ["workspace.close", "w"]]);
+});
+
+test("chats that cmux did not close come back and say so", () => {
+  const s = closing();
+  s.clickAll();
+  s.at(20001);
+  s.clickAll();
+  s.open.w = ["B"]; // A closed, B did not
+  s.at(20010);
+  assert.deepStrictEqual([s.titles(), s.failed()], ["C", ""]);
+  s.at(20014);
+  assert.deepStrictEqual([s.titles(), s.failed()], ["BC", "B"]);
+});
+
+test("nothing to close: the X does nothing", () => {
+  const s = closing({ A: { latestAt: 19000 }, B: { latestAt: 19000 } });
+  s.clickAll();
+  assert.deepStrictEqual([s.calls, s.asks()], [[], ""]);
 });

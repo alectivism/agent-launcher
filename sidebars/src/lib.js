@@ -19,10 +19,12 @@ const C = {
   chipBg: "#7f7f7f1f",
   rowHover: "#7f7f7f24",
   selectedBg: "#1C7ED62e",
+  selectedBorder: "#1C7ED6",
 };
 
 // What each chat's last line says, when a job on your Mac fills in this one line (README, "Closing lines").
-// { read: epoch, chats: { TAB_UUID: { id: session id, name: the chat's own name, kind, why, at: epoch of the reply } } }
+// { read: epoch, checked: epoch, chats: { TAB_UUID: { id: session id, name: the chat's own name, kind, why, at: epoch of the reply, later } } }
+// Optional: checked = when the job looked again, just before writing, that no chat had begun another turn; later: true = this one had.
 // Kinds: prompt, asks, asked (a question, while its background agents still run), stopped, stalled, running, done, working,
 // unknown. Null: the lists go by cmux's own states.
 const FEED = null;
@@ -59,17 +61,19 @@ const met = new Set();
 const minute = computed(() => Math.floor(((data.clock() ?? {}).epoch || 0) / 60));
 const HOLD = 300; // cmux also touches idle chats (1, 3 and 55 minutes after a reply), so newer activity alone keeps the line this long
 
+// Up to when an entry is known to hold. An open prompt can be answered without a trace, so for it that is the reading itself.
+const asOf = (v) => (!v || v.later || v.kind === "prompt" ? FEED.read : FEED.checked || FEED.read);
+
 function verdict(t, ag) {
   const v = feedEntry(t);
+  const newer = !!(ag && FEED) && ag.lastActivityAt >= asOf(v);
   if (ag && FEED) {
-    const newer = ag.lastActivityAt >= FEED.read;
     if (ag.status === "working" || (newer && !met.has(ag.id))) moved.add(ag.id);
     met.add(ag.id);
   }
   if (!v) return null;
   if ((t.latestAt || 0) >= FEED.read) return null; // a prompt was sent since
   if (!ag) return v;
-  const newer = ag.lastActivityAt >= FEED.read;
   if (ag.status === "ended") return newer ? null : v;
   if (v.id !== ag.id) return null;
   if (v.kind === "prompt") return newer ? null : v;
@@ -106,8 +110,8 @@ function allChats() {
       out.push({
         key,
         wsId: w.id, project: folderName(w.directory) || w.title, folder: w.directory || w.id, projectColor: w.color || null, wsSelected: w.selected,
-        surfaceId: t.surfaceId, title: tabTitle(t), focused: t.focused && w.selected,
-        state: s.state, since: s.since, why: s.why, unread: !!t.hasUnread, ports: t.ports ?? [], prompt: t.latestPrompt || "",
+        surfaceId: t.surfaceId, title: tabTitle(t), focused: !!(t.focused && w.selected),
+        state: s.state, since: s.since, why: s.why, failed: key in closed(), unread: !!t.hasUnread, ports: t.ports ?? [], prompt: t.latestPrompt || "",
       });
     }
   }
@@ -128,9 +132,10 @@ const RANK = { working: 0, background: 1, waiting: 2, unread: 3, idle: 4, done: 
 const needsYou = (c) => c.state === "waiting" || (!FEED && c.state === "unread");
 const isRunning = (c) => c.state === "working" || c.state === "background";
 
-// The lists in chats-inbox and chat-details. Longest waiting first; newest first elsewhere, unread on top.
+// The lists in chats-inbox and chat-details. Longest waiting first; newest first elsewhere. Unread doesn't count: opening a chat
+// clears its mark, so its row would jump away from under the pointer.
 function buckets(chats) {
-  const newest = (a, b) => b.unread - a.unread || b.since - a.since;
+  const newest = (a, b) => b.since - a.since;
   return {
     you: chats.filter(needsYou).sort((a, b) => a.since - b.since),
     running: chats.filter(isRunning).sort((a, b) => b.since - a.since),
@@ -143,8 +148,8 @@ function buckets(chats) {
 const ageLabel = (c) => Text(() => (c().unread ? "● " : "") + ago(c().since)).font(10).monospaced()
   .color(() => (c().unread ? stateColor(c().state) : "tertiary")).lineLimit(1).fixedSize().layoutPriority(2);
 
-// Closing a tab stops its servers.
-const stops = (c) => (c.ports.length ? "stops localhost:" + c.ports.join(", ") : "");
+// What to know about a row before closing it: closing a tab stops its servers, and a tab that cmux kept says so.
+const stops = (c) => [c.failed ? "didn't close" : "", c.ports.length ? "stops localhost:" + c.ports.join(", ") : ""].filter(Boolean).join(" · ");
 
 function projectList() {
   const chats = allChats();
@@ -174,39 +179,76 @@ function ago(epoch) {
   return Math.floor(s / 86400) + "d";
 }
 
-// Closing a chat's tab. One that is safe to close goes at the first click. Any other asks first: its X turns into "Close?" for 5 seconds.
+// Closing chats. One that is safe to close goes at the first click. Any other asks first, and so does the X that closes a whole list:
+// it turns into "Close?" or "Close 12?" for 5 seconds.
 const epoch = () => (data.clock() ?? {}).epoch || 0;
 const [asking, setAsking] = signal({ key: "", at: 0 });
-const [closed, setClosed] = signal({}); // key: when. Hidden at once; back in the list if cmux still has the tab 10 seconds later.
+const [closed, setClosed] = signal({}); // key: until when its row stays hidden. cmux needs a moment; a tab it still has then is back, marked.
 const askingKey = computed(() => (epoch() - asking().at < 5 ? asking().key : ""));
-const hidden = computed(() => Object.keys(closed()).filter((k) => epoch() - closed()[k] < 10).join(" "));
+const hidden = computed(() => Object.keys(closed()).filter((k) => epoch() < closed()[k]).join(" "));
 const closesAtOnce = (c) => c.state === "done" && !c.ports.length;
 let lastClick = 0;
 
-function closeChat(c) {
+// Is this click the one that closes? If not, it was the question, or the second half of a double-click: that must not answer "Close?",
+// or close the chat that moved up under the pointer.
+function confirmed(key, atOnce) {
   const at = Date.now() / 1000;
-  const twice = at - lastClick < 0.5; // a double-click must not answer "Close?", or close the chat that moved up under the pointer
+  const twice = at - lastClick < 0.5;
   lastClick = at;
-  if (twice) return;
-  if (!closesAtOnce(c) && askingKey() !== c.key) return setAsking({ key: c.key, at });
-  const w = (data.workspaces() ?? []).find((x) => x.id === c.wsId);
-  const left = ((w && w.tabs) || []).filter((t) => !hidden().includes(c.wsId + ":" + t.id)).length;
-  setAsking({ key: "", at: 0 });
-  setClosed({ ...closed(), [c.key]: at });
-  // force: cmux refuses to close a tab with a program in it otherwise. It also refuses to close a workspace's last tab.
-  if (left > 1) cmux("surface.close", { surface_id: c.surfaceId, workspace_id: c.wsId, force: true });
-  else cmux("workspace.close", { workspace_id: c.wsId, force: true });
+  if (twice) return false;
+  const yes = atOnce || askingKey() === key;
+  setAsking(yes ? { key: "", at: 0 } : { key, at });
+  return yes;
+}
+
+function closeTabs(chats) {
+  const until = Date.now() / 1000 + 10 + chats.length;
+  const gone = { ...closed() };
+  // The open chat goes last, or cmux would open the next one each time, only to close it too.
+  for (const c of [...chats].sort((a, b) => a.focused - b.focused)) {
+    const w = (data.workspaces() ?? []).find((x) => x.id === c.wsId);
+    const left = ((w && w.tabs) || []).filter((t) => !(epoch() < gone[c.wsId + ":" + t.id])).length;
+    gone[c.key] = until;
+    // force: cmux refuses to close a tab with a program in it otherwise. It also refuses to close a workspace's last tab.
+    if (left > 1) cmux("surface.close", { surface_id: c.surfaceId, workspace_id: c.wsId, force: true });
+    else cmux("workspace.close", { workspace_id: c.wsId, force: true });
+  }
+  setClosed(gone);
+}
+
+function closeChat(c) {
+  if (confirmed(c.key, closesAtOnce(c))) closeTabs([c]);
+}
+
+// The X of the "Safe to close" heading. The list is read again at the second click: a chat that went back to work since is not in it.
+const ALL = "all";
+const safeToClose = () => allChats().filter((c) => c.state === "done");
+function closeAllSafe() {
+  const chats = safeToClose();
+  if (chats.length && confirmed(ALL, false)) closeTabs(chats);
 }
 
 // The X at the end of a row: always there on a chat that is safe to close, on any other while the pointer is on the row.
 const asksToClose = (c) => askingKey() === c.key;
+const closeX = (asks, question) => Text(() => (asks() ? question() : "✕")).font(10).weight("bold").lineLimit(1).fixedSize().layoutPriority(2)
+  .color(() => (asks() ? "#FFFFFF" : "secondary")).paddingHorizontal(5).paddingVertical(1).cornerRadius(6)
+  .background(() => (asks() ? C.close : null)).hoverBackground(() => (asks() ? C.close : "#7f7f7f4a")).cursor("pointer");
 function closeButton(c) {
   const asks = () => asksToClose(c());
-  return Text(() => (asks() ? "Close?" : "✕")).font(10).weight("bold").lineLimit(1).fixedSize().layoutPriority(2)
-    .color(() => (asks() ? "#FFFFFF" : "secondary")).paddingHorizontal(5).paddingVertical(1).cornerRadius(6)
-    .background(() => (asks() ? C.close : null)).hoverBackground(() => (asks() ? C.close : "#7f7f7f4a"))
-    .showOnHover(() => !asks() && !closesAtOnce(c())).cursor("pointer").onTap(() => closeChat(c()));
+  return closeX(asks, () => "Close?").showOnHover(() => !asks() && !closesAtOnce(c())).onTap(() => closeChat(c()));
 }
+
+// "Close 12?", or with a running server among them "Close 12, stop 1 server?"
+function closeAllQuestion() {
+  const chats = safeToClose();
+  const servers = chats.reduce((n, c) => n + c.ports.length, 0);
+  return "Close " + chats.length + (servers ? ", stop " + servers + (servers === 1 ? " server?" : " servers?") : "?");
+}
+const closeAllButton = () => closeX(() => askingKey() === ALL, closeAllQuestion).onTap(closeAllSafe);
+
+// The open chat's row, in its place in the list.
+const markOpen = (row, c) => row.background(() => (c().focused ? C.selectedBg : null))
+  .borderColor(() => (c().focused ? C.selectedBorder : null)).borderWidth(1);
 
 // The age with the X beside it, or in its place where the X only comes with the pointer.
 const ageAndClose = (c, age) => ZStack({ alignment: "trailing" }, [
@@ -245,11 +287,13 @@ function switcher(current) {
   ]).padding(2).background(C.chipBg).cornerRadius(8);
 }
 
-function sectionHeader(label, color, count) {
+// With `button`, a button at its end, over the X buttons of the rows.
+function sectionHeader(label, color, count, button) {
   return HStack({ spacing: 6 }, [
     Circle({ size: 7 }).fill(color),
-    Text(label).font(11).weight("bold").color("secondary"),
-    Text(() => String(count())).font(11).monospaced().color("tertiary"),
+    Text(label).font(11).weight("bold").color("secondary").lineLimit(1), // two lines would push the rows down while the X asks
+    Text(() => String(count())).font(11).monospaced().color("tertiary").lineLimit(1).fixedSize().layoutPriority(2),
     Spacer(),
+    ...(button ? [button] : []),
   ]).paddingHorizontal(6).paddingVertical(4);
 }

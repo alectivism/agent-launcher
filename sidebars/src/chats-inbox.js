@@ -4,7 +4,7 @@ const waiting = () => lists().you;
 const projects = computed(() => projectList());
 
 function chatRow(c) {
-  return HStack({ spacing: 8 }, [
+  return markOpen(HStack({ spacing: 8 }, [
     RoundedRectangle({ width: 4, height: 30, cornerRadius: 2 }).fill(() => stateColor(c().state)),
     VStack({ spacing: 1 }, [
       Text(() => c().title).font(13).weight("semibold").color("primary").lineLimit(1).truncation("tail"),
@@ -17,26 +17,24 @@ function chatRow(c) {
     ]).frame({ maxWidth: "infinity" }),
   ])
     .paddingHorizontal(6).paddingVertical(5).cornerRadius(8)
-    .background(() => (c().focused ? C.selectedBg : null))
     .hoverBackground(C.rowHover).cursor("pointer")
-    .onTap(() => jump(c()));
+    .onTap(() => jump(c())), c);
 }
 
 // One line, for the lists you don't have to act on.
 function smallRow(c) {
-  return HStack({ spacing: 7 }, [
+  return markOpen(HStack({ spacing: 7 }, [
     Text(() => c().title).font(12).weight(() => (c().unread ? "semibold" : "regular")).color("primary").lineLimit(1).truncation("tail")
       .frame({ maxWidth: "infinity" }),
     Text(() => stops(c())).font(10).color(C.unread).lineLimit(1).fixedSize().layoutPriority(2),
     ageAndClose(c, ageLabel(c)),
   ]).paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
-    .background(() => (c().focused ? C.selectedBg : null))
-    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c()));
+    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c())), c);
 }
 
-function smallList(name, color, key) {
+function smallList(name, color, key, button) {
   return show(() => lists()[key].length)(VStack({ spacing: 1 }, [
-    sectionHeader(name, color, () => lists()[key].length),
+    sectionHeader(name, color, () => lists()[key].length, button),
     ForEach({ items: () => lists()[key], key: (c) => c.key }, smallRow),
   ]));
 }
@@ -68,7 +66,7 @@ sidebar(() =>
     show(() => !waiting().length)(Text("Nothing waiting.").font(11).color("tertiary").paddingHorizontal(8)),
     sectionHeader("PROJECTS", C.idle, () => projects().length),
     ForEach({ items: projects, key: (p) => p.id }, projectRow),
-    ...(FEED ? [smallList("SAFE TO CLOSE", C.done, "done"), smallList("NO STATUS", C.idle, "none")] : []),
+    ...(FEED ? [smallList("SAFE TO CLOSE", C.done, "done", closeAllButton()), smallList("NO STATUS", C.idle, "none")] : []),
     Spacer(),
   ]).padding(8)
 )
