@@ -36,11 +36,13 @@ function block(text, opts) {
     .padding(8).frame({ maxWidth: "infinity" }).background("#7f7f7f12").cornerRadius(8);
 }
 
+const HEADER = 128; // a title of two lines, the state, the folder and three lines of closing line; four under a short title
+
 // One chat: title and age, then its last line.
 function listRow(lines) {
   return (c) => {
-    const under = () => [c().why, stops(c())].filter(Boolean).join(" · ");
-    return VStack({ spacing: 1 }, [
+    const under = () => [stops(c()), c().why].filter(Boolean).join(" · ");
+    return markOpen(VStack({ spacing: 1 }, [
       HStack({ spacing: 6 }, [
         Text(() => c().title).font(12).weight(() => (c().unread ? "bold" : "medium")).color("primary").lineLimit(1).truncation("tail")
           .frame({ maxWidth: "infinity" }),
@@ -48,14 +50,13 @@ function listRow(lines) {
       ]),
       show(under)(Text(under).font(11).color("secondary").lineLimit(lines).truncation("tail")),
     ]).paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
-      .background(() => (c().focused ? C.selectedBg : null))
-      .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c()));
+      .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c())), c);
   };
 }
 
-function list(name, color, key, lines) {
+function list(name, color, key, lines, button) {
   return show(() => lists()[key].length)(VStack({ spacing: 1 }, [
-    sectionHeader(name, color, () => lists()[key].length),
+    sectionHeader(name, color, () => lists()[key].length, button),
     ForEach({ items: () => lists()[key], key: (c) => c.key }, listRow(lines)),
   ]));
 }
@@ -63,8 +64,9 @@ function list(name, color, key, lines) {
 sidebar(() =>
   VStack({ spacing: 6 }, [
     ...(typeof IN_LEFT !== "undefined" ? [switcher("chats-details")] : []),
-    show(() => cur())(VStack({ spacing: 4 }, [
-      Text(() => (cur() || {}).title || "").font(16).weight("bold").color("primary").lineLimit(3),
+    // Always the same height: a click on a chat changes this text, and the lists below must not move under the pointer.
+    VStack({ spacing: 4 }, [
+      Text(() => (cur() || {}).title || "").font(16).weight("bold").color("primary").lineLimit(2),
       HStack({ spacing: 6 }, [
         Circle({ size: 8 }).fill(() => stateColor((cur() || {}).state)),
         Text(() => { const c = cur() || {}; return stateWord(c.state) + (c.since && c.state !== "shell" ? " " + ago(c.since) : "") + (c.kind ? " · " + c.kind : ""); })
@@ -77,18 +79,21 @@ sidebar(() =>
         Text(() => (cur() || {}).branch || "").font(11).monospaced().color("tertiary").lineLimit(1).truncation("tail"),
         Spacer(),
       ]),
-      show(() => (cur() || {}).why)(Text(() => (cur() || {}).why || "").font(12).color("primary").lineLimit(4).truncation("tail")),
-    ])),
+      Text(() => (cur() || {}).why || "").font(12).color("primary").lineLimit(4).truncation("tail"),
+      Spacer({ minLength: 0 }),
+    ]).opacity(() => (cur() ? 1 : 0)).frame({ height: HEADER }),
 
     Divider(),
     list("RUNNING", C.working, "running", 1),
     list("NEEDS YOU", C.waiting, "you", 2),
-    list("SAFE TO CLOSE", C.done, "done", 1),
+    list("SAFE TO CLOSE", C.done, "done", 1, closeAllButton()),
     list(FEED ? "NO STATUS" : "IDLE", C.idle, "none", 1),
     show(shells)(Text(() => shells() + (shells() === 1 ? " plain shell" : " plain shells") + " not listed").font(10).color("tertiary").paddingHorizontal(6)),
     Divider(),
 
-    show(() => cur())(VStack({ spacing: 4 }, [
+    // At least as high as a full prompt and reply: scrolled to the end, a shorter one would pull the lists down on a click.
+    // fixedSize keeps the blocks in it from stretching to fill that height.
+    VStack({ spacing: 0 }, [VStack({ spacing: 4 }, [
       show(() => (cur() || {}).prompt)(VStack({ spacing: 3 }, [label("YOU ASKED"), block(() => (cur() || {}).prompt || "", { lines: 5 })])),
       show(() => (cur() || {}).reply)(VStack({ spacing: 3 }, [label("LATEST REPLY"), block(() => (cur() || {}).reply || "", { lines: 8, color: "secondary" })])),
 
@@ -116,7 +121,7 @@ sidebar(() =>
           Text(() => "localhost:" + p().n).font(12).monospaced().color("accent")
             .cursor("pointer").onTap(() => openURL("http://localhost:" + p().n))),
       ])),
-    ])),
+    ]).fixedSize("vertical").opacity(() => (cur() ? 1 : 0)), Spacer({ minLength: 0 })]).frame({ minHeight: 270 }),
     Spacer(),
   ]).padding(8)
 )
