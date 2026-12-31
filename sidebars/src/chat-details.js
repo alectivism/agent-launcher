@@ -58,7 +58,7 @@ function listRow(key, lines) {
       HStack({ spacing: 6, alignment: "top" }, [
         Text(() => c().title).font(12).weight(() => (c().unread ? "bold" : "medium")).color("primary").lineLimit(2).truncation("tail")
           .frame({ maxWidth: "infinity" }),
-        ageAndClose(c, key === "shells" ? Text(() => c().project).font(11).color("secondary").lineLimit(1) : ageLabel(c)),
+        ageAndClose(c, key === "shells" ? Text(() => c().project).font(11).color("secondary").lineLimit(1).fixedSize().layoutPriority(2) : ageLabel(c)),
       ]),
       ForEach({ items: () => (under() ? [c()] : []), key: () => "under" }, () => Text(under).font(11).color("secondary").lineLimit(lines).truncation("tail")),
     ]).paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
