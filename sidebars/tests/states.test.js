@@ -17,14 +17,14 @@ function load(chat, more) {
   assert.notStrictEqual(chat !== undefined && source === LIB, true, "lib.js lost its FEED line");
   let state = {};
   const data = { workspaces: () => state.workspaces, clock: () => ({ epoch: state.now }) };
-  const run = new Function("data", "computed", "signal", "cmux", source + "\nreturn { allChats, buckets, projectList, stops };");
+  const run = new Function("data", "computed", "signal", "cmux", source + "\nreturn { allChats, buckets, projectList, stops, chatTag };");
   const lib = run(data, (fn) => fn, signal, () => {});
   return (tab = {}, agents = [{}], now = READ + 60) => {
     state = { now, workspaces: [{ id: "w", directory: "/Users/me/app", selected: true, tabs: [{ id: "TAB", surfaceId: "TAB", title: "t", ...tab }],
       agents: agents.map((a) => ({ id: "s1", kind: "claude", panelId: "TAB", status: "idle", lastActivityAt: 9001, ...a })) }] };
     const [c] = lib.allChats();
     const lists = lib.buckets([c]);
-    return { ...c, list: Object.keys(lists).find((k) => lists[k].length) || "", ...(({ wait, run, held }) => ({ wait, run, held }))(lib.projectList()[0]), stops: lib.stops(c) };
+    return { ...c, list: Object.keys(lists).find((k) => lists[k].length) || "", ...(({ wait, run, held }) => ({ wait, run, held }))(lib.projectList()[0]), stops: lib.stops(c), tag: lib.chatTag(c) };
   };
 }
 
@@ -349,4 +349,12 @@ test("clockTime and when format same-day and prior-day timestamps", () => {
   assert.strictEqual(when(sameDay), "4:05 PM (25m)");
   assert.strictEqual(clockTime(prevDay), "Dec 29, 9:07 AM");
   assert.strictEqual(when(0), "");
+});
+
+test("each row says which chat it is, for a helper that shows a preview beside it", () => {
+  const read = (c) => JSON.parse(c.tag.slice("chat:".length));
+  const t = read(load({ kind: "done" })({ title: 'A "quoted" name' }, [{ transcriptPath: "/t/s1.jsonl" }]));
+  assert.deepStrictEqual([t.surface, t.workspace, t.session, t.agent, t.path, t.title, t.word, t.atOnce], ["TAB", "w", "s1", "claude", "/t/s1.jsonl", 'A "quoted" name', "safe to close", true]);
+  assert.strictEqual(read(load({ kind: "done" })({ ports: [3000] })).atOnce, false, "a running server asks first");
+  assert.strictEqual(read(load({ kind: "done" })({ surfaceId: undefined })).surface, undefined, "a tab without an id can't be closed by one");
 });

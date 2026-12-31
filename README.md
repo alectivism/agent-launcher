@@ -74,6 +74,7 @@ To change a sidebar, edit `sidebars/src/*.js` (`lib.js` holds the shared colours
 
 - cmux wraps every custom sidebar in one scroll view, so the switcher scrolls away with the list.
 - After you click Files, Find, Vault or Feed in the right panel, cmux shows no Custom tab to get back to `chat-details`. Use This chat in the left switcher instead.
+- A sidebar has no hover event, so it can't show a preview by itself. Behind each chat's row stand two texts too small and faint to see: `chat:{...}` (tab, session, transcript, state) at its top edge and `/chat:<tab>` at its bottom edge. A helper app with macOS's Accessibility permission can read them and draw a preview beside the row under the pointer. VoiceOver reads them too.
 - A sidebar can't open cmux's Option-Command-F search, so search stays on that shortcut.
 - cmux learns a chat's state from the agent's hooks. An interrupted Claude Code turn (Esc) sends no Stop hook, so that chat can show as working until its next turn ends.
 
