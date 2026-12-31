@@ -65,6 +65,7 @@ sidebar(() =>
     sectionHeader("NEEDS YOU", C.waiting, () => waiting().length),
     ForEach({ items: waiting, key: (c) => c.key }, chatRow),
     show(() => !waiting().length)(Text("Nothing needs you.").font(11).color("tertiary").paddingHorizontal(8)),
+    ...(FEED ? [smallList("NOT READ YET", C.unread, "unchecked")] : []),
     ...(FEED ? [smallList("WAITING", C.onOthers, "waits")] : []),
     sectionHeader("PROJECTS", C.idle, () => projects().length),
     ForEach({ items: projects, key: (p) => p.id }, projectRow),
