@@ -1,8 +1,7 @@
-// Chat details. Built twice: chat-details (right panel) and chats-details (left sidebar, with the layout switcher).
-// Top: the chat you're in. Then every chat, sorted by what its last line says. Then the rest about the chat you're in.
+// Chats: what every chat is doing. Built twice: chat-details (right panel) and chats-details (left sidebar, with the pinned chat and the switcher).
+// Top: the chat you're in. Then every chat, sorted by what its last line says, the ones that need you first. Then the rest about the chat you're in.
 const chats = computed(() => allChats());
 const lists = computed(() => buckets(chats()));
-const shells = computed(() => chats().filter((c) => c.state === "shell").length);
 
 // Automated script, agent-relay, and task-notification messages are not things you typed.
 const AUTO_PROMPT = /^\s*(?:<task-notification>|<SYSTEM_MESSAGE>|A message from [^\n]+ is waiting \(this line was sent by a script|Another Claude session sent a message:)/i;
@@ -22,132 +21,110 @@ const cur = computed(() => {
   const rawPrompt = words(tab.latestPrompt);
   const prompt = (sameFeed && fe.you) || rawPrompt;
   const promptAt = (sameFeed && fe.youAt) || (rawPrompt ? tab.latestAt || 0 : 0);
-  const reply = (isLatest && words(ws.latestMessage)) || (sameFeed && fe.replyText) || "";
+  const reply = ((isLatest && words(ws.latestMessage)) || (sameFeed && fe.replyText) || "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*|`/g, "");
   const replyAt = (sameFeed && fe.replyAt) || (sameFeed && fe.at) || 0;
   return {
-    title: tabTitle(tab), project: folderName(ws.directory) || ws.title, dir: ws.directory || "",
-    branch: ws.branch ? ws.branch + (ws.dirty ? " · uncommitted changes" : "") : "",
-    state: s.state, since: s.since, why: s.why, kind: ag ? ag.kind : "", prompt, promptAt,
-    reply, replyAt,
-    subagents: ag && ag.children ? ag.children.map((k) => ({ id: k.id, label: k.label || "subagent", running: k.running, started: k.startedEpoch })) : [],
+    title: tabTitle(tab), project: folderName(ws.directory) || ws.title,
+    branch: ws.branch && !/^(main|master)$/.test(ws.branch) ? ws.branch : "",
+    state: s.state, since: s.since, prompt, promptAt, reply, replyAt,
+    subagents: ag && ag.children ? ag.children.map((k) => ({ key: k.id, label: k.label || "subagent", running: k.running, started: k.startedEpoch })) : [],
     prs: (ws.prs ?? (ws.pr ? [ws.pr] : [])).map((p) => ({ key: String(p.number), label: "#" + p.number + " " + (p.label || ""), url: p.url, status: p.status })),
-    ports: (tab.ports ?? []).map((n) => ({ key: String(n), n })),
+    ports: (tab.ports ?? []).map((n) => ({ key: String(n) })),
   };
 });
 
-function label(text) {
-  return Text(text).font(10).weight("bold").color("tertiary").paddingTop(6);
-}
+const HEADER = 124; // fixed height: the title, state and folder, then your last message and the reply in what is left
+const now = () => cur() || {};
+const said = (who, key, color, lines) => ForEach({ items: () => (now()[key] ? [key] : []), key: (k) => k }, () =>
+  Text(() => who + (now()[key + "At"] ? ", " + when(now()[key + "At"]) : "") + ": " + (now()[key] || "")).font(12).color(color).lineLimit(lines).truncation("tail"));
 
-function block(text, opts) {
-  return Text(text).font(12).color((opts && opts.color) || "primary").lineLimit((opts && opts.lines) || 4).truncation("tail")
-    .padding(8).frame({ maxWidth: "infinity" }).background("#7f7f7f12").cornerRadius(8);
-}
+const LISTS = [
+  { key: "you", name: "Needs you", color: C.waiting, lines: 5 },
+  { key: "unchecked", name: "Not read yet", color: C.unread, lines: 1 },
+  { key: "running", name: "Running", color: C.working, lines: 1 },
+  { key: "waits", name: "Waiting", color: C.onOthers, lines: 1 },
+  { key: "done", name: "Safe to close", color: C.done, lines: 1 },
+  { key: "none", name: FEED ? "No status" : "Idle", color: C.idle, lines: 1 },
+  { key: "temporary", name: "Temporary", color: C.idle, lines: 1 },
+  { key: "shells", name: "Terminals", color: C.idle, lines: 1 },
+];
+const filled = computed(() => LISTS.filter((l) => l.key === "you" || lists()[l.key].length));
 
-const HEADER = 196; // fixed height: title, state, folder, timestamps, closing line, and your last message chip
-
-// One chat: title and age, then its last line.
-function listRow(lines) {
+// One chat: title and age, then its last line. A chat that needs you also names its project, and a plain terminal has it in place of the age.
+function listRow(key, lines) {
   return (c) => {
-    const under = () => [stops(c()), c().why].filter(Boolean).join(" · ");
+    const under = () => [key === "you" ? c().project : "", stops(c()), c().why].filter(Boolean).join(" · ");
     return markOpen(VStack({ spacing: 1 }, [
-      HStack({ spacing: 6 }, [
-        Text(() => c().title).font(12).weight(() => (c().unread ? "bold" : "medium")).color("primary").lineLimit(1).truncation("tail")
+      HStack({ spacing: 6, alignment: "top" }, [
+        Text(() => c().title).font(12).weight(() => (c().unread ? "bold" : "medium")).color("primary").lineLimit(2).truncation("tail")
           .frame({ maxWidth: "infinity" }),
-        ageAndClose(c, ageLabel(c)),
+        ageAndClose(c, key === "shells" ? Text(() => c().project).font(11).color("secondary").lineLimit(1) : ageLabel(c)),
       ]),
-      show(under)(Text(under).font(11).color("secondary").lineLimit(lines).truncation("tail")),
+      ForEach({ items: () => (under() ? [c()] : []), key: () => "under" }, () => Text(under).font(11).color("secondary").lineLimit(lines).truncation("tail")),
     ]).paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
       .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c())), c);
   };
 }
 
-function list(name, color, key, lines, button) {
-  return show(() => lists()[key].length)(VStack({ spacing: 1 }, [
-    sectionHeader(name, color, () => lists()[key].length, button),
-    ForEach({ items: () => lists()[key], key: (c) => c.key }, listRow(lines)),
-  ]));
+function list(l) {
+  const { key, name, color, lines } = l();
+  return VStack({ spacing: 1 }, [
+    sectionHeader(name, color, () => lists()[key].length || "", key === "done" ? closeAllButton() : null),
+    ForEach({ items: () => lists()[key], key: (c) => c.key }, listRow(key, lines)),
+    ...(key === "you" ? [ForEach({ items: () => (lists().you.length ? [] : ["none"]), key: (x) => x }, () =>
+      Text("Nothing needs you").font(12).color("tertiary").paddingHorizontal(6).paddingVertical(3))] : []),
+  ]);
+}
+
+// The rest about the open chat: only the parts it has.
+const about = computed(() => [
+  { key: "subagents", name: "Subagents" },
+  { key: "prs", name: "Pull requests" },
+  { key: "ports", name: "Running servers" },
+].filter((a) => (now()[a.key] || []).length));
+
+const link = (text, url) => Text(text).font(12).color("accent").lineLimit(1).truncation("tail").cursor("pointer").onTap(() => openURL(url()));
+const ABOUT = {
+  subagents: (k) => HStack({ spacing: 6 }, [
+    Circle({ size: 6 }).fill(() => (k().running ? C.working : C.idle)),
+    Text(() => k().label).font(11).lineLimit(1).truncation("tail").frame({ maxWidth: "infinity" }),
+    Text(() => (k().running ? ago(k().started) : "done")).font(10).monospaced().color("tertiary").fixedSize().layoutPriority(2),
+  ]),
+  prs: (p) => link(() => p().label + " (" + p().status + ")", () => p().url),
+  ports: (p) => link(() => "localhost:" + p().key, () => "http://localhost:" + p().key),
+};
+
+function aboutPart(a) {
+  const { key, name } = a();
+  return VStack({ spacing: 2 }, [
+    Divider(),
+    Text(name).font(12).weight("semibold").color("secondary").paddingTop(6),
+    ForEach({ items: () => now()[key] || [], key: (x) => x.key }, ABOUT[key]),
+  ]).paddingHorizontal(6);
 }
 
 sidebar(() =>
   VStack({ spacing: 6 }, [
-    ...(typeof IN_LEFT !== "undefined" ? [switcher("chats-details")] : []),
+    ...(typeof IN_LEFT !== "undefined" ? [pinnedChats(), switcher("chats-details")] : []),
     // Always the same height: a click on a chat changes this text, and the lists below must not move under the pointer.
-    VStack({ spacing: 4 }, [
-      Text(() => (cur() || {}).title || "").font(16).weight("bold").color("primary").lineLimit(2),
+    VStack({ spacing: 3 }, [
+      Text(() => now().title || "No chat open").font(15).weight("bold").color("primary").lineLimit(2).layoutPriority(3),
       HStack({ spacing: 6 }, [
-        Circle({ size: 8 }).fill(() => stateColor((cur() || {}).state)),
-        Text(() => { const c = cur() || {}; return stateWord(c.state) + (c.since && c.state !== "shell" ? " " + ago(c.since) : "") + (c.kind ? " · " + c.kind : ""); })
-          .font(12).weight("semibold").color(() => stateColor((cur() || {}).state)).lineLimit(1).fixedSize(),
-        Spacer(),
-      ]),
-      HStack({ spacing: 6 }, [
-        Image("folder").font(11).color("secondary"),
-        Text(() => (cur() || {}).project || "").font(12).weight("medium").color("secondary").lineLimit(1).fixedSize().layoutPriority(2),
-        Text(() => (cur() || {}).branch || "").font(11).monospaced().color("tertiary").lineLimit(1).truncation("tail"),
-        Spacer(),
-      ]),
-      show(() => (cur() || {}).replyAt || (cur() || {}).promptAt)(
-        Text(() => {
-          const c = cur() || {};
-          return [c.replyAt ? "Reply " + when(c.replyAt) : "", c.promptAt ? "You " + when(c.promptAt) : ""].filter(Boolean).join(" · ");
-        }).font(10).monospaced().color("tertiary").lineLimit(1).truncation("tail")
-      ),
-      Text(() => (cur() || {}).why || "").font(12).color("primary").lineLimit(2).truncation("tail"),
-      show(() => (cur() || {}).prompt)(
-        Text(() => "You: " + ((cur() || {}).prompt || "")).font(11).color("secondary").lineLimit(2).truncation("tail")
-          .paddingHorizontal(7).paddingVertical(4).frame({ maxWidth: "infinity" }).background("#7f7f7f14").cornerRadius(6)
-      ),
+        Circle({ size: 8 }).fill(() => stateColor(now().state)),
+        Text(() => stateWord(now().state) + (now().since && now().state !== "shell" ? " " + ago(now().since) : ""))
+          .font(12).weight("semibold").color(() => stateColor(now().state)).lineLimit(1).fixedSize().layoutPriority(2),
+        Text(() => [now().project, now().branch].filter(Boolean).join(" · ")).font(12).color("secondary").lineLimit(1).truncation("tail"),
+      ]).opacity(() => (cur() ? 1 : 0)).layoutPriority(3),
+      said("You", "prompt", "primary", () => (now().reply ? 3 : 5)).layoutPriority(2),
+      said("Reply", "reply", "secondary", 5).layoutPriority(1),
       Spacer({ minLength: 0 }),
-    ]).opacity(() => (cur() ? 1 : 0)).frame({ height: HEADER }),
+    ]).paddingHorizontal(6).frame({ height: HEADER }),
 
     Divider(),
-    list("RUNNING", C.working, "running", 1),
-    list("NEEDS YOU", C.waiting, "you", 2),
-    list("NOT READ YET", C.unread, "unchecked", 1),
-    list("WAITING", C.onOthers, "waits", 1),
-    list("SAFE TO CLOSE", C.done, "done", 1, closeAllButton()),
-    list(FEED ? "NO STATUS" : "IDLE", C.idle, "none", 1),
-    show(shells)(Text(() => shells() + (shells() === 1 ? " plain shell" : " plain shells") + " not listed").font(10).color("tertiary").paddingHorizontal(6)),
-    Divider(),
+    ForEach({ items: filled, key: (l) => l.key }, list),
 
-    // At least as high as a full prompt and reply: scrolled to the end, a shorter one would pull the lists down on a click.
-    // fixedSize keeps the blocks in it from stretching to fill that height.
-    VStack({ spacing: 0 }, [VStack({ spacing: 4 }, [
-      show(() => (cur() || {}).prompt)(VStack({ spacing: 3 }, [
-        label(() => "YOU ASKED" + ((cur() || {}).promptAt ? " · " + when((cur() || {}).promptAt) : "")),
-        block(() => (cur() || {}).prompt || "", { lines: 5 }),
-      ])),
-      show(() => (cur() || {}).reply)(VStack({ spacing: 3 }, [
-        label(() => "LATEST REPLY" + ((cur() || {}).replyAt ? " · " + when((cur() || {}).replyAt) : "")),
-        block(() => (cur() || {}).reply || "", { lines: 8, color: "secondary" }),
-      ])),
-
-      show(() => ((cur() || {}).subagents || []).length)(VStack({ spacing: 2 }, [
-        label("SUBAGENTS"),
-        ForEach({ items: () => (cur() || {}).subagents || [], key: (k) => k.id }, (k) =>
-          HStack({ spacing: 6 }, [
-            Circle({ size: 6 }).fill(() => (k().running ? C.working : C.idle)),
-            Text(() => k().label).font(11).lineLimit(1).truncation("tail"),
-            Spacer(),
-            Text(() => (k().running ? ago(k().started) : "done")).font(10).monospaced().color("tertiary").fixedSize().layoutPriority(2),
-          ])),
-      ])),
-
-      show(() => ((cur() || {}).prs || []).length)(VStack({ spacing: 2 }, [
-        label("PULL REQUESTS"),
-        ForEach({ items: () => (cur() || {}).prs || [], key: (p) => p.key }, (p) =>
-          Text(() => p().label + " (" + p().status + ")").font(12).color("accent").lineLimit(1).truncation("tail")
-            .cursor("pointer").onTap(() => openURL(p().url))),
-      ])),
-
-      show(() => ((cur() || {}).ports || []).length)(VStack({ spacing: 2 }, [
-        label("RUNNING SERVERS"),
-        ForEach({ items: () => (cur() || {}).ports || [], key: (p) => p.key }, (p) =>
-          Text(() => "localhost:" + p().n).font(12).monospaced().color("accent")
-            .cursor("pointer").onTap(() => openURL("http://localhost:" + p().n))),
-      ])),
-    ]).fixedSize("vertical").opacity(() => (cur() ? 1 : 0)), Spacer({ minLength: 0 })]).frame({ minHeight: 270 }),
+    // Never lower than this: scrolled to the end, a panel that shrinks with the next chat would pull the lists down on a click.
+    VStack({ spacing: 6 }, [ForEach({ items: about, key: (a) => a.key }, aboutPart), Spacer({ minLength: 0 })]).frame({ minHeight: 160 }),
     Spacer(),
   ]).padding(8)
 )

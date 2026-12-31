@@ -1,44 +1,60 @@
-// Projects: one card per project, in cmux workspace order, with up to six chats inside (running first, then the ones that need you).
-const MAX = 6;
-const cards = computed(() => projectList().map((p) => ({ ...p, more: Math.max(0, p.n - MAX), chats: p.chats.slice(0, MAX) })));
+// Projects: where your chats are. The pinned chat, one row per project with what goes on in it, then the chats of the project in front.
+const projects = computed(() => projectList());
+const front = computed(() => projects().filter((p) => p.selected));
 
-function chatLine(c) {
-  return HStack({ spacing: 7 }, [
-    Circle({ size: 7 }).fill(() => stateColor(c().state)),
-    Text(() => c().title).font(12).weight(() => (needsYou(c()) || c().unread ? "semibold" : "regular"))
-      .color(() => (needsYou(c()) || isRunning(c()) || c().unread ? "primary" : "secondary")).lineLimit(1).truncation("tail"),
-    Spacer(),
-    ageAndClose(c, Text(() => (c().state === "idle" || c().state === "shell" ? "" : ago(c().since))).font(10).monospaced().color(() => stateColor(c().state)).fixedSize().layoutPriority(2)),
-  ])
-    .paddingHorizontal(6).paddingVertical(3).cornerRadius(6)
-    .background(() => (c().focused ? C.selectedBg : null))
+// What a project's chats are doing, in words. Three at most, or they don't fit: the rest only when there is nothing else to say.
+const parts = (p) => {
+  const some = [
+    { key: "you", text: p.wait + (p.wait === 1 ? " needs you" : " need you"), n: p.wait, color: C.waiting },
+    { key: "run", text: p.run + " running", n: p.run, color: C.working },
+    { key: "held", text: p.held + " waiting", n: p.held, color: C.onOthers },
+  ].filter((x) => x.n);
+  if (some.length) return some;
+  if (p.unchecked) return [{ key: "unchecked", text: p.unchecked + " not read yet", color: C.unread }];
+  if (p.done) return [{ key: "done", text: p.done + " to close", color: C.done }];
+  return [{ key: "n", text: plural(p.chats.length, p.n ? "chat" : "tab"), color: "secondary" }];
+};
+
+function projectRow(p) {
+  return VStack({ spacing: 2 }, [
+    Text(() => p().title).font(13).weight(() => (p().selected ? "bold" : "medium")).color("primary").lineLimit(1).truncation("tail").frame({ maxWidth: "infinity" }),
+    HStack({ spacing: 8 }, [ // no Spacer: it would take room from the words
+      ForEach({ items: () => parts(p()), key: (x) => x.key }, (x) => {
+        const text = Text(() => x().text).font(11).weight(() => (x().key === "you" ? "semibold" : "regular")).color(() => x().color).lineLimit(1);
+        // The words "2 need you" open the chat that has waited longest.
+        return x().key === "you" ? text.fixedSize().layoutPriority(2).cursor("pointer").onTap(() => p().oldestWaiting && jump(p().oldestWaiting)) : text;
+      }),
+    ]),
+  ]).paddingHorizontal(10).paddingVertical(5).cornerRadius(8)
+    .background(() => (p().selected ? C.selectedBg : null))
     .hoverBackground(C.rowHover).cursor("pointer")
-    .onTap(() => jump(c()));
+    .onTap(() => cmux("workspace.select", { workspace_id: p().firstWs }));
 }
 
-function card(p) {
-  return VStack({ spacing: 2 }, [
-    HStack({ spacing: 7 }, [
-      RoundedRectangle({ width: 4, height: 16, cornerRadius: 2 }).fill(() => p().color),
-      Text(() => p().title).font(13).weight("bold").color("primary").lineLimit(1).truncation("tail"),
-      Spacer(),
-      Text(() => (p().wait ? String(p().wait) : "")).font(10).weight("bold").color("#FFFFFF")
-        .paddingHorizontal(() => (p().wait ? 6 : 0)).paddingVertical(1)
-        .background(() => (p().wait ? C.waiting : null)).cornerRadius(8),
-      Text(() => String(p().n)).font(11).monospaced().color("tertiary"),
-    ]).cursor("pointer").onTap(() => cmux("workspace.select", { workspace_id: p().firstWs })),
-    ForEach({ items: () => p().chats, key: (c) => c.key }, chatLine),
-    Text(() => (p().more ? "+" + p().more + " more" : "")).font(10).color("tertiary").paddingLeading(20),
-  ])
-    .padding(8).cornerRadius(10)
-    .background(() => (p().selected ? "#7f7f7f1c" : null))
-    .borderColor(() => (p().selected ? "#7f7f7f40" : "#7f7f7f1a")).borderWidth(1);
+// A chat of the project in front, in the order of its tabs.
+function chatRow(c) {
+  const plain = () => c().state === "shell";
+  return markOpen(HStack({ spacing: 7, alignment: "top" }, [
+    Circle({ size: 7 }).fill(() => (plain() ? "clear" : stateColor(c().state))).stroke(() => (plain() ? C.idle : null)).paddingTop(4),
+    Text(() => c().title).font(12).weight(() => (needsYou(c()) || c().unread ? "semibold" : "regular"))
+      .color(() => (c().temporary || plain() ? "secondary" : "primary")).lineLimit(2).truncation("tail").frame({ maxWidth: "infinity" }),
+    ageAndClose(c, Text(() => (plain() ? "" : ago(c().since))).font(10).monospaced().color("tertiary").lineLimit(1).fixedSize().layoutPriority(2)),
+  ]).paddingHorizontal(10).paddingVertical(4).cornerRadius(6)
+    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c())), c);
 }
 
 sidebar(() =>
   VStack({ spacing: 8 }, [
+    pinnedChats(),
     switcher("chats-projects"),
-    ForEach({ items: cards, key: (p) => p.id }, card),
+    VStack({ spacing: 2 }, [ForEach({ items: projects, key: (p) => p.id }, projectRow)]),
+    ForEach({ items: () => (projects().length || orchestrators().length ? [] : ["none"]), key: (x) => x }, () =>
+      Text("No chats open").font(12).color("secondary").paddingHorizontal(10)),
+    ForEach({ items: front, key: () => "front" }, (p) => VStack({ spacing: 1 }, [
+      Divider(),
+      Text(() => "Chats in " + p().title).font(12).weight("semibold").color("secondary").lineLimit(1).truncation("tail").paddingHorizontal(10).paddingTop(8).paddingBottom(3),
+      ForEach({ items: () => p().chats, key: (c) => c.key }, chatRow),
+    ])),
     Spacer(),
   ]).padding(8)
 )

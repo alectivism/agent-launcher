@@ -1,24 +1,29 @@
 # Agent Launcher
 
-Agent Launcher is an Alfred workflow for people who run coding agents (Claude Code, Codex, Gemini through Antigravity `agy`, and Grok) in a terminal. This repo also holds four optional cmux sidebars. Install either one, or both; neither needs the other.
+Agent Launcher is an Alfred workflow for people who run coding agents (Claude Code, Codex, Gemini through Antigravity `agy`, and Grok) in a terminal. This repo also holds two optional cmux sidebars. Install either one, or both; neither needs the other.
 
-- **[Sidebars](#sidebars):** four custom [cmux](https://cmux.com) sidebars that sort your chats by what needs you, by project, or into one compact line per project, plus a details panel for the chat in front of you. Plain JavaScript files that cmux loads; no Alfred needed.
+- **[Sidebars](#sidebars):** two custom [cmux](https://cmux.com) sidebars: your projects on the left, and on the right every chat sorted by what needs you, with the details of the chat in front of you. Plain JavaScript files that cmux loads; no Alfred needed.
 - **[Agent Launcher](#alfred-workflow):** type a note in [Alfred](https://www.alfredapp.com) and a chat starts on it in a project folder, in Terminal, iTerm2, Ghostty, Warp, kitty, WezTerm, or cmux. Find, resume, and message past chats from the same place.
 
 ## Sidebars
 
+The left sidebar says where your chats are, the right panel what they are doing.
+
 | Sidebar | Where | What it shows |
 |---|---|---|
-| `chats-inbox` | left | Running chats, then the ones that need you, then every project (with [closing lines](#closing-lines), also the chats that wait on something else and the ones you can close) |
-| `chats-projects` | left | One card per project, in cmux's workspace order, with up to six chats inside (running first, then the ones that need you) |
-| `chats-compact` | left | One line per project with live counts and the oldest waiting chat |
-| `chat-details` | right panel | The chat in front of you (state, folder, branch), then every chat sorted into lists, then your last prompt, the latest reply, subagents, pull requests and running servers |
+| `chats-projects` | left | Your Orchestrator chat, pinned. Then one row per project, by name, with what goes on in it ("1 needs you, 4 running, 1 waiting"), then the chats of the project in front, in the order of their tabs |
+| `chat-details` | right panel | The chat in front of you: its state, project, your last message and the reply. Then every chat by status: Needs you, Not read yet, Running, Waiting, Safe to close, No status. Then its subagents, pull requests and running servers |
+| `chats-details` | left | The same as the right panel, under the pinned chat, for when that panel is closed or shows something else |
 
-`chats-details` is the same details view in the left sidebar; the Inbox / Projects / Compact / This chat bar at the top of each left sidebar switches between them. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means the tab needs you (an agent waiting for input, or output you haven't looked at yet), blue means an agent is working, violet means the chat waits on something else, grey means idle. The open chat keeps its place in its list, outlined in blue; opening one doesn't move the others.
+The Projects / Chats bar switches between the two left views. A click on a project brings it to the front; a click on its "1 needs you" opens the chat that has waited longest. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means a chat needs you, blue an agent at work, violet that it waits on something else, green that it is safe to close, grey idle. The open chat keeps its place in its list, outlined in blue; opening one doesn't move the others.
+
+**The Orchestrator** is a chat that runs your other chats, for instance with the `chat-orchestrator` plugin named below. The sidebars know it by its folder, `orchestrator`, or by a name that starts with "Orchestrator". It stays at the top of the left sidebar, has no X there, is never part of Close all, and is listed on the right only while it needs you. Without one, nothing is pinned.
+
+**Temporary chats**, the ones in a temporary folder or with a name that starts with `TEST`, are listed last and not counted, unless one needs you.
 
 ### Closing chats
 
-Every chat in a list has an X. A chat that is [safe to close](#closing-lines) always shows it, and one click closes the tab. On any other chat, and on one whose tab runs a server, the X appears while the pointer is on the row; the first click turns it into a red `Close?` and a second click within five seconds closes the tab. Closing a tab ends the agent in it, as closing it in cmux does, and a project's last chat takes its workspace with it. The conversation itself stays on disk: resume it with your agent's resume command or the [Alfred workflow](#alfred-workflow). `chats-compact` has no list of chats, so no X.
+Every chat in a list has an X. A chat that is [safe to close](#closing-lines) always shows it, and one click closes the tab. On any other chat, and on one whose tab runs a server, the X appears while the pointer is on the row; the first click turns it into a red `Close?` and a second click within five seconds closes the tab. Closing a tab ends the agent in it, as closing it in cmux does, and a project's last chat takes its workspace with it. The conversation itself stays on disk: resume it with your agent's resume command or the [Alfred workflow](#alfred-workflow).
 
 The X on the Safe to close heading closes every chat in that list. The first click turns it into a red `Close 12?` (`Close 12, stop 1 server?` when one of them runs a server); a second click within five seconds closes them, the open chat last. The list is read again at that second click, so a chat that went back to work in between stays open. A chat that cmux did not close is back in the list after 10 to 40 seconds, marked `didn't close`. To undo, press cmux's Reopen Last Closed (Command-Shift-T) once per tab. A sidebar can't see text you typed and didn't send; closing a chat loses it.
 
@@ -35,7 +40,7 @@ cmux knows whether an agent is working, not what it said last, so a chat that as
 | not read yet: the chat has moved on since the last reading | Not read yet |
 | none | No status |
 
-This part needs a job on your Mac, which this repo doesn't include, because a sidebar can't read files and agents store their transcripts in different places. The job reads each chat's last reply and rewrites one line in each installed sidebar, `const FEED = null;`, as `const FEED = {"read": 1766600000, "chats": {"<tab UUID>": {"id": "<session id>", "name": "<chat name>", "kind": "asks", "why": "<the line>", "at": 1766599000}}};`. `read` is when the reading began and `at` is when the reply came, both in epoch seconds. cmux also counts an agent's own notes, such as Claude Code's recap, as activity; so that these don't move a chat to Not read yet, the job can look once more just before it writes and add `"checked": <that time>` beside `read`, with `"later": true` on each chat that has begun another turn since `read`. `kind` is `prompt`, `asks`, `asked` (a question, while the chat's background agents still run), `stopped`, `stalled`, `running`, `waiting`, `done`, `working` or `unknown`. cmux reloads a sidebar when its file changes and keeps your scroll position. Replace the file in one step (write a copy elsewhere, then rename it), only when something changed.
+This part needs a job on your Mac, which this repo doesn't include, because a sidebar can't read files and agents store their transcripts in different places. The job reads each chat's last reply and rewrites one line in each installed sidebar, `const FEED = null;`, as `const FEED = {"read": 1766600000, "chats": {"<tab UUID>": {"id": "<session id>", "name": "<chat name>", "kind": "asks", "why": "<the line>", "at": 1766599000}}};`. `read` is when the reading began and `at` is when the reply came, both in epoch seconds. cmux also counts an agent's own notes, such as Claude Code's recap, as activity; so that these don't move a chat to Not read yet, the job can look once more just before it writes and add `"checked": <that time>` beside `read`, with `"later": true` on each chat that has begun another turn since `read`. Two more fields beside `read` are optional: `"asks": 12`, how many open questions your Orchestrator keeps for you, shown on the pinned chat, and `"folders": {"<path>": "<real path>"}` for workspace folders that are links, so that a project goes by its folder's real name. `kind` is `prompt`, `asks`, `asked` (a question, while the chat's background agents still run), `stopped`, `stalled`, `running`, `waiting`, `done`, `working` or `unknown`. cmux reloads a sidebar when its file changes and keeps your scroll position. Replace the file in one step (write a copy elsewhere, then rename it), only when something changed.
 
 The sidebar checks each entry against what cmux says now: an agent at work is Running unless its chat has asked you something, and an entry is ignored once its tab has another session, a newer prompt, or a turn that ended after `read`. Without the job, the lists go by cmux's own states.
 
@@ -53,7 +58,7 @@ cd agent-launcher
 sidebars/build.sh            # writes ~/.config/cmux/sidebars/*.js and runs `cmux sidebar reload`
 ```
 
-Then run `cmux sidebar select chats-inbox`, or right-click the sidebar button beside the window's traffic lights and pick `chats-inbox`. `cmux sidebar open chat-details` opens the details view as a pane; This chat in the left switcher shows the same view. To go back to cmux's own sidebar, right-click the sidebar button and pick Default Workspaces.
+Then run `cmux sidebar select chats-projects`, or right-click the sidebar button beside the window's traffic lights and pick `chats-projects`. `cmux right-sidebar set custom chat-details` puts the chats in the right panel; Chats in the left switcher shows the same view. An earlier version's `chats-inbox` and `chats-compact` are removed: the right panel and the project rows took over what they showed. To go back to cmux's own sidebar, right-click the sidebar button and pick Default Workspaces.
 
 | Option | Effect |
 |---|---|
