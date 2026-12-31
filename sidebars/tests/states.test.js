@@ -121,6 +121,12 @@ test("a tab renamed to a child run's prompt shows the chat's own name", () => {
   assert.strictEqual(load({ kind: "done", name: "" })({ title: prompt }).title, prompt);
 });
 
+test("a status mark in front of a tab's name is not part of the title", () => {
+  for (const mark of ["🔵 ", "🔴", "🟢 ", "🟡 ", "⏳ ", "⚪\uFE0F "]) assert.strictEqual(load({ kind: "done" })({ title: mark + "Sidebars" }).title, "Sidebars", mark);
+  assert.strictEqual(load({ kind: "waiting" })({ title: "⏳ TEST wait" }).temporary, true);
+  assert.strictEqual(load({ kind: "done" })({ title: "🔵" }).title, "🔵");
+});
+
 test("without a feed the lists go by cmux's states, as before", () => {
   assert.strictEqual(list(undefined, { hasUnread: true }), "you");
   assert.strictEqual(list(undefined), "none");

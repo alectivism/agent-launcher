@@ -32,8 +32,10 @@ const FEED = null;
 
 const feedEntry = (t) => (FEED && (FEED.chats[t.id] || FEED.chats[t.surfaceId])) || null;
 
-// A Codex run started from a chat renames the tab to its whole prompt. The chat's own name is better.
-const tabTitle = (t) => ((t.title || "").length > 60 && (feedEntry(t) || {}).name) || t.title || "untitled";
+// A Codex run started from a chat renames the tab to its whole prompt. The chat's own name is better. A status mark in front of a tab's
+// name (a coloured circle, an hourglass) is for cmux's tab strip: the sidebars show the state themselves.
+const MARKS = /^(?:[\u{1F534}\u{1F535}\u{1F7E0}-\u{1F7EB}\u26AA\u26AB\u23F3]\uFE0F?\s*)+(?=\S)/u;
+const tabTitle = (t) => ((t.title || "").length > 60 && (feedEntry(t) || {}).name) || (t.title || "").replace(MARKS, "") || "untitled";
 
 // One chat = one terminal tab. Its state comes from the agent hosted in it.
 // Child agent runs started from a chat, e.g. Codex or Grok runs, register on the same tab and often never
