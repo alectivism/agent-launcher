@@ -687,6 +687,9 @@ def ranked_folders(rows):
     return sorted(folders, key=lambda d: (-last.get(d, 0), slug(d)))
 
 
+TAB_STATE = re.compile("^(?:[🔴🟡🔵🟢⏳]\u00a0)+")  # a state mark another tool put before the tab's title
+
+
 def owner(cwd, folders):
     """The configured folder a path is in (the deepest one), else the path itself."""
     hits = [f for f in folders if cwd == f or cwd.startswith(f + "/")]
@@ -711,7 +714,7 @@ def open_chats(items=None, timeout=TIMEOUT):
         if not SESSION_ID.fullmatch(sid):
             continue
         out[sid] = {"key": f"{KIND_TO_AGENT[a['kind']]}:{sid}", "agent": KIND_TO_AGENT[a["kind"]], "id": sid,
-                    "title": it.get("label") or "Untitled chat", "cwd": it.get("cwd") or "",
+                    "title": TAB_STATE.sub("", it.get("label") or "") or "Untitled chat", "cwd": it.get("cwd") or "",
                     "ts": iso_ts(a.get("last_activity_at")), "state": a.get("state") or "",
                     "surface": p.get("panel_id") or "", "workspace": p.get("workspace_id") or ""}
     return out

@@ -119,6 +119,9 @@ test("a tab renamed to a child run's prompt shows the chat's own name", () => {
   assert.strictEqual(load({ kind: "done", name: "Sidebars" })({ title: prompt }).title, "Sidebars");
   assert.strictEqual(load({ kind: "done", name: "Sidebars" })({ title: "My tab" }).title, "My tab");
   assert.strictEqual(load({ kind: "done", name: "" })({ title: prompt }).title, prompt);
+  assert.strictEqual(load({ kind: "done", name: "Sidebars" })({ title: "🟢\u00a0My tab" }).title, "My tab");
+  assert.strictEqual(load({ kind: "done", name: "Sidebars" })({ title: "⏳\u00a0" + prompt }).title, "Sidebars");
+  assert.strictEqual(load({ kind: "done" })({ title: "🟢 mine" }).title, "🟢 mine");
 });
 
 test("without a feed the lists go by cmux's states, as before", () => {
