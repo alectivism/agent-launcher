@@ -45,7 +45,7 @@ test("what cmux sees now comes first", () => {
   assert.strictEqual(list({ kind: "asks" }, {}, [{ status: "working" }]), "running");
   assert.strictEqual(list({ kind: "stalled" }, {}, [{ status: "working" }]), "running");
   assert.strictEqual(list({ kind: "waiting" }, {}, [{ status: "working" }]), "running");
-  assert.strictEqual(list({ kind: "waiting" }, { latestAt: READ + 5 }), "none", "a prompt was sent");
+  assert.strictEqual(list({ kind: "waiting" }, { latestAt: READ + 5 }), "unchecked", "a prompt was sent");
   const asked = load({ kind: "done" })({}, [{ status: "needs_input", sinceEpoch: 9500 }]);
   assert.deepStrictEqual([asked.list, asked.why], ["you", ""]);
 });
@@ -62,14 +62,24 @@ test("a question asked while its agents still run waits for your answer", () => 
 });
 
 test("an old line never counts after new work", () => {
-  assert.strictEqual(list({ kind: "done" }, { latestAt: READ + 5 }), "none", "a prompt was sent");
+  assert.strictEqual(list({ kind: "done" }, { latestAt: READ + 5 }), "unchecked", "a prompt was sent");
   assert.strictEqual(list({ kind: "done" }, { latestAt: 8000 }), "done");
   assert.strictEqual(list({ kind: "done" }, {}, [{ id: "s2" }]), "none", "/clear or another session");
   const look = load({ kind: "done" });
   assert.strictEqual(look().list, "done");
   assert.strictEqual(look({}, [{ status: "working", lastActivityAt: READ + 10 }]).list, "running");
-  assert.strictEqual(look({}, [{ lastActivityAt: READ + 20 }]).list, "none", "a background task woke it");
-  assert.strictEqual(list({ kind: "done" }, {}, [{ lastActivityAt: READ + 20 }]), "none", "it was already newer when the sidebar loaded");
+  assert.strictEqual(look({}, [{ lastActivityAt: READ + 20 }]).list, "unchecked", "a background task woke it");
+  assert.strictEqual(list({ kind: "done" }, {}, [{ lastActivityAt: READ + 20 }]), "unchecked", "it was already newer when the sidebar loaded");
+});
+
+test("no status means a reply without a closing line, not one that nobody has read", () => {
+  const look = load({ kind: "running" });
+  look({}, [{ status: "working", lastActivityAt: READ + 5 }]);
+  const c = look({ hasUnread: true }, [{ lastActivityAt: READ + 30 }]); // the turn ended after a reading that came minutes ago
+  assert.deepStrictEqual([c.list, c.state, c.wait, c.run], ["unchecked", "unchecked", 0, 0]);
+  assert.strictEqual(list(null, {}, [{ lastActivityAt: READ + 30 }]), "unchecked", "a new chat");
+  assert.strictEqual(list({ kind: "unknown" }), "none", "read, and it has none");
+  assert.strictEqual(list(null), "none", "older than the reading, which left it out");
 });
 
 test("cmux touching an idle chat doesn't move it for five minutes", () => {
@@ -77,16 +87,16 @@ test("cmux touching an idle chat doesn't move it for five minutes", () => {
   look();
   const touched = [{ lastActivityAt: READ + 60 }];
   assert.strictEqual(look({}, touched, READ + 120).list, "done");
-  assert.strictEqual(look({}, touched, READ + 480).list, "none");
+  assert.strictEqual(look({}, touched, READ + 480).list, "unchecked");
 });
 
 test("a touch between the reading and the last check doesn't move a chat, another turn does", () => {
   const look = (chat, at) => load(chat, { checked: READ + 20 })({}, [{ lastActivityAt: READ + at }]).list;
   assert.strictEqual(look({ kind: "done" }, 10), "done", "say, Claude Code wrote its recap");
-  assert.strictEqual(look({ kind: "done" }, 25), "none", "after the check");
-  assert.strictEqual(look({ kind: "done", later: true }, 10), "none");
-  assert.strictEqual(look({ kind: "prompt" }, 10), "none", "the prompt may have been answered");
-  assert.strictEqual(load({ kind: "done" }, { checked: READ + 20 })({ latestAt: READ + 10 }).list, "none", "a prompt was sent");
+  assert.strictEqual(look({ kind: "done" }, 25), "unchecked", "after the check");
+  assert.strictEqual(look({ kind: "done", later: true }, 10), "unchecked");
+  assert.strictEqual(look({ kind: "prompt" }, 10), "unchecked", "the prompt may have been answered");
+  assert.strictEqual(load({ kind: "done" }, { checked: READ + 20 })({ latestAt: READ + 10 }).list, "unchecked", "a prompt was sent");
 });
 
 test("shells, closed agents and chats cmux doesn't list", () => {
@@ -94,14 +104,14 @@ test("shells, closed agents and chats cmux doesn't list", () => {
   assert.strictEqual(load({ kind: "done" })({}, [{ status: "ended", lastActivityAt: READ + 1 }]).state, "shell");
   assert.strictEqual(list({ kind: "done" }, {}, []), "done");
   assert.strictEqual(list({ kind: "working", why: "", at: 0 }, {}, []), "running");
-  assert.strictEqual(list({ kind: "done" }, { latestAt: READ + 5 }, []), "none");
+  assert.strictEqual(list({ kind: "done" }, { latestAt: READ + 5 }, []), "unchecked");
 });
 
 test("child runs in the tab don't decide", () => {
   const codex = { id: "c1", kind: "codex", status: "working", lastActivityAt: READ + 5 };
   assert.strictEqual(list({ kind: "done" }, {}, [{}, codex]), "done");
   assert.strictEqual(list({ kind: "done", id: "c0" }, {}, [{ id: "c0", kind: "codex" }, codex]), "done", "the feed names the tab's own Codex");
-  assert.strictEqual(list({ kind: "done" }, {}, [{}, { id: "s2", lastActivityAt: READ + 5 }]), "none", "another Claude took over");
+  assert.strictEqual(list({ kind: "done" }, {}, [{}, { id: "s2", lastActivityAt: READ + 5 }]), "unchecked", "another Claude took over");
 });
 
 test("a tab renamed to a child run's prompt shows the chat's own name", () => {

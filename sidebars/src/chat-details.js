@@ -86,6 +86,7 @@ sidebar(() =>
     Divider(),
     list("RUNNING", C.working, "running", 1),
     list("NEEDS YOU", C.waiting, "you", 2),
+    list("NOT READ YET", C.unread, "unchecked", 1),
     list("WAITING", C.onOthers, "waits", 1),
     list("SAFE TO CLOSE", C.done, "done", 1, closeAllButton()),
     list(FEED ? "NO STATUS" : "IDLE", C.idle, "none", 1),

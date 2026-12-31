@@ -83,6 +83,10 @@ function verdict(t, ag) {
   return v;
 }
 
+// Something was said after the reading, so the chat has a last line that nobody has read yet: not the same as having none. A busy Mac can
+// take minutes to read it.
+const unreadLine = (t, ag) => !!FEED && ((t.latestAt || 0) >= FEED.read || (ag ? ag.status !== "ended" && (moved.has(ag.id) || ag.lastActivityAt >= FEED.read) : false));
+
 const FROM_LINE = { prompt: "waiting", asks: "waiting", asked: "waiting", stopped: "waiting", stalled: "waiting", running: "background", waiting: "onOthers", done: "done",
   working: "working", unknown: "idle" };
 
@@ -95,6 +99,7 @@ function chatState(w, t) {
   else if (status === "needs_input") { state = "waiting"; line = null; }
   else if (status === "working") { state = "working"; line = null; }
   else if (v && FROM_LINE[v.kind] !== "idle") state = FROM_LINE[v.kind];
+  else if (!v && unreadLine(t, ag)) state = "unchecked";
   else if (t.hasUnread) state = "unread";
   else if (!v && (status === "ended" || (!ag && !feedEntry(t)))) state = "shell"; // cmux lists 24 agents per workspace, so a chat can lack one
   const since = (line && line.at) || (ag && ag.sinceEpoch) || t.latestAt || (ag && ag.lastActivityAt) || 0;
@@ -128,7 +133,7 @@ function folderName(dir) {
   return parts.length === 3 && parts[1] === "Users" ? "~" : last;
 }
 
-const RANK = { working: 0, background: 1, waiting: 2, unread: 3, onOthers: 4, idle: 5, done: 6, shell: 7 };
+const RANK = { working: 0, background: 1, waiting: 2, unread: 3, unchecked: 3, onOthers: 4, idle: 5, done: 6, shell: 7 };
 // Without the feed, an unread chat may be asking something, so it counts. With it, unread alone doesn't mean "needs you".
 const needsYou = (c) => c.state === "waiting" || (!FEED && c.state === "unread");
 const isRunning = (c) => c.state === "working" || c.state === "background";
@@ -141,6 +146,7 @@ function buckets(chats) {
   return {
     you: chats.filter(needsYou).sort((a, b) => a.since - b.since),
     running: chats.filter(isRunning).sort((a, b) => b.since - a.since),
+    unchecked: chats.filter((c) => c.state === "unchecked").sort(newest),
     waits: chats.filter(onOthers).sort(newest),
     done: chats.filter((c) => c.state === "done").sort(newest),
     none: chats.filter((c) => (c.state === "idle" || c.state === "unread") && !needsYou(c)).sort(newest),
@@ -264,9 +270,9 @@ function jump(c) {
   if (c.surfaceId) cmux("surface.focus", { surface_id: c.surfaceId, workspace_id: c.wsId });
 }
 
-const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, working: C.working, background: C.background, onOthers: C.onOthers, done: C.done }[s] || C.idle);
+const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, unchecked: C.unread, working: C.working, background: C.background, onOthers: C.onOthers, done: C.done }[s] || C.idle);
 const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", background: "background", onOthers: "waiting",
-  done: "safe to close", idle: FEED ? "no status" : "idle", shell: "shell" }[s] || s);
+  done: "safe to close", unchecked: "not read yet", idle: FEED ? "no status" : "idle", shell: "shell" }[s] || s);
 
 // There is no conditional view in the runtime: hide by height.
 const show = (cond) => (v) => v.opacity(() => (cond() ? 1 : 0)).frame(() => ({ maxHeight: cond() ? 100000 : 0 }));
