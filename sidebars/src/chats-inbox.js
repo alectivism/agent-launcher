@@ -1,4 +1,4 @@
-// Inbox: chats that need you, then running ones, then every project, then the chats you can close.
+// Inbox: chats that need you, then running ones, then the ones that wait on something else, then every project, then the chats you can close.
 const lists = computed(() => buckets(allChats()));
 const waiting = () => lists().you;
 const projects = computed(() => projectList());
@@ -46,6 +46,7 @@ function projectRow(p) {
     Spacer(),
     Text(() => (p().wait ? p().wait + " ●" : "")).font(11).weight("bold").color(C.waiting).lineLimit(1).fixedSize().layoutPriority(2),
     Text(() => (p().run ? p().run + " ◐" : "")).font(11).color(C.working).lineLimit(1).fixedSize().layoutPriority(2),
+    Text(() => (p().held ? p().held + " ○" : "")).font(11).color(C.onOthers).lineLimit(1).fixedSize().layoutPriority(2),
     Text(() => String(p().n)).font(11).monospaced().color("tertiary").lineLimit(1).fixedSize().layoutPriority(2),
   ])
     .paddingHorizontal(8).paddingVertical(6).cornerRadius(8)
@@ -63,7 +64,8 @@ sidebar(() =>
     ]),
     sectionHeader("NEEDS YOU", C.waiting, () => waiting().length),
     ForEach({ items: waiting, key: (c) => c.key }, chatRow),
-    show(() => !waiting().length)(Text("Nothing waiting.").font(11).color("tertiary").paddingHorizontal(8)),
+    show(() => !waiting().length)(Text("Nothing needs you.").font(11).color("tertiary").paddingHorizontal(8)),
+    ...(FEED ? [smallList("WAITING", C.onOthers, "waits")] : []),
     sectionHeader("PROJECTS", C.idle, () => projects().length),
     ForEach({ items: projects, key: (p) => p.id }, projectRow),
     ...(FEED ? [smallList("SAFE TO CLOSE", C.done, "done", closeAllButton()), smallList("NO STATUS", C.idle, "none")] : []),
