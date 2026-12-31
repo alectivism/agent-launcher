@@ -24,16 +24,18 @@ function load(chat, more) {
       agents: agents.map((a) => ({ id: "s1", kind: "claude", panelId: "TAB", status: "idle", lastActivityAt: 9001, ...a })) }] };
     const [c] = lib.allChats();
     const lists = lib.buckets([c]);
-    return { ...c, list: Object.keys(lists).find((k) => lists[k].length) || "", wait: lib.projectList()[0].wait, stops: lib.stops(c) };
+    return { ...c, list: Object.keys(lists).find((k) => lists[k].length) || "", ...(({ wait, run, held }) => ({ wait, run, held }))(lib.projectList()[0]), stops: lib.stops(c) };
   };
 }
 
 const list = (chat, ...args) => load(chat)(...args).list;
 
 test("each closing line has its list", () => {
-  for (const [kind, want] of Object.entries({ asks: "you", prompt: "you", stopped: "you", stalled: "you", running: "running", done: "done", unknown: "none" })) {
+  for (const [kind, want] of Object.entries({ asks: "you", prompt: "you", stopped: "you", stalled: "you", running: "running", waiting: "waits", done: "done", unknown: "none" })) {
     assert.strictEqual(list({ kind }), want, kind);
   }
+  const held = load({ kind: "waiting" })({ hasUnread: true });
+  assert.deepStrictEqual([held.state, held.wait, held.run, held.held], ["onOthers", 0, 0, 1]);
   const c = load({ kind: "done" })({ hasUnread: true, ports: [3000] });
   assert.deepStrictEqual([c.why, c.since, c.unread, c.stops, c.wait], ["why", 9000, true, "stops localhost:3000", 0]);
 });
@@ -42,6 +44,8 @@ test("what cmux sees now comes first", () => {
   assert.strictEqual(list({ kind: "done" }, {}, [{ status: "working" }]), "running");
   assert.strictEqual(list({ kind: "asks" }, {}, [{ status: "working" }]), "running");
   assert.strictEqual(list({ kind: "stalled" }, {}, [{ status: "working" }]), "running");
+  assert.strictEqual(list({ kind: "waiting" }, {}, [{ status: "working" }]), "running");
+  assert.strictEqual(list({ kind: "waiting" }, { latestAt: READ + 5 }), "none", "a prompt was sent");
   const asked = load({ kind: "done" })({}, [{ status: "needs_input", sinceEpoch: 9500 }]);
   assert.deepStrictEqual([asked.list, asked.why], ["you", ""]);
 });

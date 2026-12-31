@@ -13,6 +13,7 @@ const C = {
   unread: "#D97000",
   working: "#1C7ED6",   // blue: running
   background: "#74C0FC", // light blue: the chat is idle, its background work isn't
+  onOthers: "#7950F2",   // violet: idle until another chat, a job or somebody else reports back
   done: "#2F9E44",      // green: safe to close
   idle: "#868E96",
   close: "#E03131",     // red: click again to close
@@ -25,8 +26,8 @@ const C = {
 // What each chat's last line says, when a job on your Mac fills in this one line (README, "Closing lines").
 // { read: epoch, checked: epoch, chats: { TAB_UUID: { id: session id, name: the chat's own name, kind, why, at: epoch of the reply, later } } }
 // Optional: checked = when the job looked again, just before writing, that no chat had begun another turn; later: true = this one had.
-// Kinds: prompt, asks, asked (a question, while its background agents still run), stopped, stalled, running, done, working,
-// unknown. Null: the lists go by cmux's own states.
+// Kinds: prompt, asks, asked (a question, while its background agents still run), stopped, stalled, running, waiting (on
+// another chat, a job or somebody else), done, working, unknown. Null: the lists go by cmux's own states.
 const FEED = null;
 
 const feedEntry = (t) => (FEED && (FEED.chats[t.id] || FEED.chats[t.surfaceId])) || null;
@@ -82,7 +83,7 @@ function verdict(t, ag) {
   return v;
 }
 
-const FROM_LINE = { prompt: "waiting", asks: "waiting", asked: "waiting", stopped: "waiting", stalled: "waiting", running: "background", done: "done",
+const FROM_LINE = { prompt: "waiting", asks: "waiting", asked: "waiting", stopped: "waiting", stalled: "waiting", running: "background", waiting: "onOthers", done: "done",
   working: "working", unknown: "idle" };
 
 function chatState(w, t) {
@@ -127,10 +128,11 @@ function folderName(dir) {
   return parts.length === 3 && parts[1] === "Users" ? "~" : last;
 }
 
-const RANK = { working: 0, background: 1, waiting: 2, unread: 3, idle: 4, done: 5, shell: 6 };
+const RANK = { working: 0, background: 1, waiting: 2, unread: 3, onOthers: 4, idle: 5, done: 6, shell: 7 };
 // Without the feed, an unread chat may be asking something, so it counts. With it, unread alone doesn't mean "needs you".
 const needsYou = (c) => c.state === "waiting" || (!FEED && c.state === "unread");
 const isRunning = (c) => c.state === "working" || c.state === "background";
+const onOthers = (c) => c.state === "onOthers";
 
 // The lists in chats-inbox and chat-details. Longest waiting first; newest first elsewhere. Unread doesn't count: opening a chat
 // clears its mark, so its row would jump away from under the pointer.
@@ -139,6 +141,7 @@ function buckets(chats) {
   return {
     you: chats.filter(needsYou).sort((a, b) => a.since - b.since),
     running: chats.filter(isRunning).sort((a, b) => b.since - a.since),
+    waits: chats.filter(onOthers).sort(newest),
     done: chats.filter((c) => c.state === "done").sort(newest),
     none: chats.filter((c) => (c.state === "idle" || c.state === "unread") && !needsYou(c)).sort(newest),
   };
@@ -164,7 +167,7 @@ function projectList() {
   }
   return [...byFolder.values()].map((p) => {
     const cs = chats.filter((c) => p.wsIds.includes(c.wsId)).sort((a, b) => RANK[a.state] - RANK[b.state] || b.since - a.since);
-    return { ...p, chats: cs, n: cs.length, wait: cs.filter(needsYou).length, run: cs.filter(isRunning).length,
+    return { ...p, chats: cs, n: cs.length, wait: cs.filter(needsYou).length, run: cs.filter(isRunning).length, held: cs.filter(onOthers).length,
       oldestWaiting: cs.filter(needsYou).sort((a, b) => a.since - b.since)[0] || null };
   });
 }
@@ -261,8 +264,8 @@ function jump(c) {
   if (c.surfaceId) cmux("surface.focus", { surface_id: c.surfaceId, workspace_id: c.wsId });
 }
 
-const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, working: C.working, background: C.background, done: C.done }[s] || C.idle);
-const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", background: "background",
+const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, working: C.working, background: C.background, onOthers: C.onOthers, done: C.done }[s] || C.idle);
+const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", background: "background", onOthers: "waiting",
   done: "safe to close", idle: FEED ? "no status" : "idle", shell: "shell" }[s] || s);
 
 // There is no conditional view in the runtime: hide by height.

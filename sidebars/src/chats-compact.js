@@ -5,12 +5,12 @@ const totalWait = computed(() => rows().reduce((n, r) => n + r.wait, 0));
 function row(r) {
   return VStack({ spacing: 1 }, [
     HStack({ spacing: 8 }, [
-      Circle({ size: 8 }).fill(() => (r().wait ? C.waiting : r().run ? C.working : "#868E9666")),
+      Circle({ size: 8 }).fill(() => (r().wait ? C.waiting : r().run ? C.working : r().held ? C.onOthers : "#868E9666")),
       Text(() => r().title).font(13).weight(() => (r().selected || r().wait ? "bold" : "regular"))
         .color(() => (r().wait || r().run || r().selected ? "primary" : "secondary")).lineLimit(1).truncation("tail"),
       Spacer(),
-      Text(() => (r().wait ? r().wait + " waiting" : r().run ? r().run + " running" : r().n + " chats")).font(10)
-        .color(() => (r().wait ? C.waiting : r().run ? C.working : "tertiary")).lineLimit(1).fixedSize().layoutPriority(2),
+      Text(() => (r().wait ? r().wait + (r().wait === 1 ? " needs you" : " need you") : r().run ? r().run + " running" : r().held ? r().held + " waiting" : r().n + " chats")).font(10)
+        .color(() => (r().wait ? C.waiting : r().run ? C.working : r().held ? C.onOthers : "tertiary")).lineLimit(1).fixedSize().layoutPriority(2),
     ]),
     Text(() => (r().first ? "↳ " + r().first.title : "")).font(11).color("secondary").lineLimit(1).truncation("tail").paddingLeading(16)
       .frame(() => ({ height: r().first ? 16 : 0 })).opacity(() => (r().first ? 1 : 0)),
