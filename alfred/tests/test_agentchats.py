@@ -261,7 +261,7 @@ class Folders(unittest.TestCase):
 
 
 CURRENT = {"items": [
-    {"kind": "terminal", "label": "Fix login", "cwd": "/home/sample/app", "projections": [{"panel_id": "P1", "workspace_id": "W1"}],
+    {"kind": "terminal", "label": "🔵\u00a0Fix login", "cwd": "/home/sample/app", "projections": [{"panel_id": "P1", "workspace_id": "W1"}],
      "agents": [{"kind": "claude", "session_id": "11111111-aaaa", "state": "idle", "last_activity_at": "2026-12-17T10:00:00Z"},
                 {"kind": "codex", "session_id": "22222222-bbbb", "state": "ended", "last_activity_at": "2026-12-17T11:00:00Z"}]},
     {"kind": "terminal", "label": "shell", "cwd": "/home/sample", "projections": [{"panel_id": "P2", "workspace_id": "W1"}], "agents": []},

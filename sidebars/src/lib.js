@@ -33,7 +33,9 @@ const FEED = null;
 const feedEntry = (t) => (FEED && (FEED.chats[t.id] || FEED.chats[t.surfaceId])) || null;
 
 // A Codex run started from a chat renames the tab to its whole prompt. The chat's own name is better.
-const tabTitle = (t) => ((t.title || "").length > 60 && (feedEntry(t) || {}).name) || t.title || "untitled";
+// A state mark that another tool put before the title (a symbol and a no-break space) goes: the list already says it.
+const bareTitle = (t) => (t.title || "").replace(/^(?:[🔴🟡🔵🟢⏳]\u00a0)+/u, "");
+const tabTitle = (t) => (bareTitle(t).length > 60 && (feedEntry(t) || {}).name) || bareTitle(t) || "untitled";
 
 // One chat = one terminal tab. Its state comes from the agent hosted in it.
 // Child agent runs started from a chat, e.g. Codex or Grok runs, register on the same tab and often never
