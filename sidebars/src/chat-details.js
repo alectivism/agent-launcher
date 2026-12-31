@@ -5,7 +5,7 @@ const lists = computed(() => buckets(chats()));
 const shells = computed(() => chats().filter((c) => c.state === "shell").length);
 
 // Automated script, agent-relay, and task-notification messages are not things you typed.
-const AUTO_PROMPT = /^\s*(?:<task-notification>|<SYSTEM_MESSAGE>|A message from another agent chat is waiting \(this line was sent by a script|Another Claude session sent a message:)/i;
+const AUTO_PROMPT = /^\s*(?:<task-notification>|<SYSTEM_MESSAGE>|A message from [^\n]+ is waiting \(this line was sent by a script|Another Claude session sent a message:)/i;
 const words = (s) => (AUTO_PROMPT.test(s || "") ? "" : s || "");
 
 // The focused chat, its workspace and its agent.
