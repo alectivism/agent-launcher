@@ -69,7 +69,8 @@ function verdict(t, ag) {
   const v = feedEntry(t);
   const newer = !!(ag && FEED) && ag.lastActivityAt >= asOf(v);
   if (ag && FEED) {
-    if (ag.status === "working" || (newer && !met.has(ag.id))) moved.add(ag.id);
+    const stuckWorking = !!(v && v.settled && ag.status === "working" && !newer);
+    if ((!stuckWorking && ag.status === "working") || (newer && !met.has(ag.id))) moved.add(ag.id);
     met.add(ag.id);
   }
   if (!v) return null;
@@ -79,6 +80,7 @@ function verdict(t, ag) {
   if (v.id !== ag.id) return null;
   if (v.kind === "prompt") return newer ? null : v;
   if (v.kind === "asked") return v; // its agents keep cmux's "working" and the activity going; your answer is a newer prompt
+  if (v.settled && ag.status === "working") return newer ? null : v;
   if (moved.has(ag.id) || (newer && minute() * 60 - ag.lastActivityAt > HOLD)) return null;
   return v;
 }
@@ -97,7 +99,7 @@ function chatState(w, t) {
   let state = "idle", line = v;
   if (v && (v.kind === "prompt" || v.kind === "asked")) state = "waiting";
   else if (status === "needs_input") { state = "waiting"; line = null; }
-  else if (status === "working") { state = "working"; line = null; }
+  else if (status === "working" && !(v && v.settled)) { state = "working"; line = null; }
   else if (v && FROM_LINE[v.kind] !== "idle") state = FROM_LINE[v.kind];
   else if (!v && unreadLine(t, ag)) state = "unchecked";
   else if (t.hasUnread) state = "unread";
@@ -186,6 +188,23 @@ function ago(epoch) {
   if (s < 3600) return Math.floor(s / 60) + "m";
   if (s < 86400) return Math.floor(s / 3600) + "h";
   return Math.floor(s / 86400) + "d";
+}
+
+function clockTime(ep) {
+  if (!ep) return "";
+  const d = new Date(ep * 1000);
+  const now = new Date(((data.clock() ?? {}).epoch || Date.now() / 1000) * 1000);
+  const h24 = d.getHours(), m = String(d.getMinutes()).padStart(2, "0");
+  const t = (h24 % 12 || 12) + ":" + m + " " + (h24 >= 12 ? "PM" : "AM");
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return t;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return months[d.getMonth()] + " " + d.getDate() + ", " + t;
+}
+
+function when(ep) {
+  if (!ep) return "";
+  const a = ago(ep);
+  return clockTime(ep) + (a ? " (" + a + ")" : "");
 }
 
 // Closing chats. One that is safe to close goes at the first click. Any other asks first, and so does the X that closes a whole list:

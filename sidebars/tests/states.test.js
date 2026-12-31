@@ -264,3 +264,26 @@ test("nothing to close: the X does nothing", () => {
   s.clickAll();
   assert.deepStrictEqual([s.calls, s.asks()], [[], ""]);
 });
+
+test("settled agy reply overrides stuck working state until new activity", () => {
+  const working = [{ status: "working", kind: "agy", lastActivityAt: 9001 }];
+  assert.strictEqual(list({ kind: "asks", settled: true }, {}, working), "you");
+  assert.strictEqual(list({ kind: "done", settled: true }, {}, working), "done");
+  assert.strictEqual(list({ kind: "waiting", settled: true }, {}, working), "waits");
+  assert.strictEqual(list({ kind: "unknown", settled: true }, {}, working), "none");
+  assert.strictEqual(list({ kind: "asks", settled: true }, {}, [{ status: "working", kind: "agy", lastActivityAt: READ + 5 }]), "running");
+  assert.strictEqual(list({ kind: "asks", settled: true }, { latestAt: READ + 5 }, working), "running");
+});
+
+test("clockTime and when format same-day and prior-day timestamps", () => {
+  const now = Math.floor(new Date(2026, 11, 30, 16, 30, 0).getTime() / 1000);
+  const sameDay = Math.floor(new Date(2026, 11, 30, 16, 5, 0).getTime() / 1000);
+  const prevDay = Math.floor(new Date(2026, 11, 29, 9, 7, 0).getTime() / 1000);
+  const data = { workspaces: () => [], clock: () => ({ epoch: now }) };
+  const run = new Function("data", "computed", "signal", "cmux", LIB + "\nreturn { clockTime, when };");
+  const { clockTime, when } = run(data, (fn) => fn, signal, () => {});
+  assert.strictEqual(clockTime(sameDay), "4:05 PM");
+  assert.strictEqual(when(sameDay), "4:05 PM (25m)");
+  assert.strictEqual(clockTime(prevDay), "Dec 29, 9:07 AM");
+  assert.strictEqual(when(0), "");
+});
