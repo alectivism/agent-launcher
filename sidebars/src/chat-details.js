@@ -4,8 +4,9 @@ const chats = computed(() => allChats());
 const lists = computed(() => buckets(chats()));
 const shells = computed(() => chats().filter((c) => c.state === "shell").length);
 
-// Claude Code reports a finished background task as a prompt: not something you asked.
-const words = (s) => (/^\s*<task-notification>/.test(s || "") ? "" : s || "");
+// Automated script, agent-relay, and task-notification messages are not things you typed.
+const AUTO_PROMPT = /^\s*(?:<task-notification>|<SYSTEM_MESSAGE>|A message from another agent chat is waiting \(this line was sent by a script|Another Claude session sent a message:)/i;
+const words = (s) => (AUTO_PROMPT.test(s || "") ? "" : s || "");
 
 // The focused chat, its workspace and its agent.
 const cur = computed(() => {
@@ -16,11 +17,18 @@ const cur = computed(() => {
   const ag = hostAgent(ws, tab) || null;
   const s = chatState(ws, tab);
   const isLatest = !!(ag && ws.agents && ws.agents[0] && ws.agents[0].id === ag.id);
+  const fe = feedEntry(tab);
+  const sameFeed = !!(fe && (!ag || fe.id === ag.id));
+  const rawPrompt = words(tab.latestPrompt);
+  const prompt = (sameFeed && fe.you) || rawPrompt;
+  const promptAt = (sameFeed && fe.youAt) || (rawPrompt ? tab.latestAt || 0 : 0);
+  const reply = (isLatest && words(ws.latestMessage)) || (sameFeed && fe.replyText) || "";
+  const replyAt = (sameFeed && fe.replyAt) || (sameFeed && fe.at) || 0;
   return {
     title: tabTitle(tab), project: folderName(ws.directory) || ws.title, dir: ws.directory || "",
     branch: ws.branch ? ws.branch + (ws.dirty ? " · uncommitted changes" : "") : "",
-    state: s.state, since: s.since, why: s.why, kind: ag ? ag.kind : "", prompt: words(tab.latestPrompt),
-    reply: isLatest ? words(ws.latestMessage) : "",
+    state: s.state, since: s.since, why: s.why, kind: ag ? ag.kind : "", prompt, promptAt,
+    reply, replyAt,
     subagents: ag && ag.children ? ag.children.map((k) => ({ id: k.id, label: k.label || "subagent", running: k.running, started: k.startedEpoch })) : [],
     prs: (ws.prs ?? (ws.pr ? [ws.pr] : [])).map((p) => ({ key: String(p.number), label: "#" + p.number + " " + (p.label || ""), url: p.url, status: p.status })),
     ports: (tab.ports ?? []).map((n) => ({ key: String(n), n })),
@@ -36,7 +44,7 @@ function block(text, opts) {
     .padding(8).frame({ maxWidth: "infinity" }).background("#7f7f7f12").cornerRadius(8);
 }
 
-const HEADER = 128; // a title of two lines, the state, the folder and three lines of closing line; four under a short title
+const HEADER = 196; // fixed height: title, state, folder, timestamps, closing line, and your last message chip
 
 // One chat: title and age, then its last line.
 function listRow(lines) {
@@ -79,7 +87,17 @@ sidebar(() =>
         Text(() => (cur() || {}).branch || "").font(11).monospaced().color("tertiary").lineLimit(1).truncation("tail"),
         Spacer(),
       ]),
-      Text(() => (cur() || {}).why || "").font(12).color("primary").lineLimit(4).truncation("tail"),
+      show(() => (cur() || {}).replyAt || (cur() || {}).promptAt)(
+        Text(() => {
+          const c = cur() || {};
+          return [c.replyAt ? "Reply " + when(c.replyAt) : "", c.promptAt ? "You " + when(c.promptAt) : ""].filter(Boolean).join(" · ");
+        }).font(10).monospaced().color("tertiary").lineLimit(1).truncation("tail")
+      ),
+      Text(() => (cur() || {}).why || "").font(12).color("primary").lineLimit(2).truncation("tail"),
+      show(() => (cur() || {}).prompt)(
+        Text(() => "You: " + ((cur() || {}).prompt || "")).font(11).color("secondary").lineLimit(2).truncation("tail")
+          .paddingHorizontal(7).paddingVertical(4).frame({ maxWidth: "infinity" }).background("#7f7f7f14").cornerRadius(6)
+      ),
       Spacer({ minLength: 0 }),
     ]).opacity(() => (cur() ? 1 : 0)).frame({ height: HEADER }),
 
@@ -96,8 +114,14 @@ sidebar(() =>
     // At least as high as a full prompt and reply: scrolled to the end, a shorter one would pull the lists down on a click.
     // fixedSize keeps the blocks in it from stretching to fill that height.
     VStack({ spacing: 0 }, [VStack({ spacing: 4 }, [
-      show(() => (cur() || {}).prompt)(VStack({ spacing: 3 }, [label("YOU ASKED"), block(() => (cur() || {}).prompt || "", { lines: 5 })])),
-      show(() => (cur() || {}).reply)(VStack({ spacing: 3 }, [label("LATEST REPLY"), block(() => (cur() || {}).reply || "", { lines: 8, color: "secondary" })])),
+      show(() => (cur() || {}).prompt)(VStack({ spacing: 3 }, [
+        label(() => "YOU ASKED" + ((cur() || {}).promptAt ? " · " + when((cur() || {}).promptAt) : "")),
+        block(() => (cur() || {}).prompt || "", { lines: 5 }),
+      ])),
+      show(() => (cur() || {}).reply)(VStack({ spacing: 3 }, [
+        label(() => "LATEST REPLY" + ((cur() || {}).replyAt ? " · " + when((cur() || {}).replyAt) : "")),
+        block(() => (cur() || {}).reply || "", { lines: 8, color: "secondary" }),
+      ])),
 
       show(() => ((cur() || {}).subagents || []).length)(VStack({ spacing: 2 }, [
         label("SUBAGENTS"),
