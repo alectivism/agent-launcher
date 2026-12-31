@@ -107,7 +107,7 @@ function chatState(w, t) {
   else if (t.hasUnread) state = "unread";
   else if (!v && (status === "ended" || (!ag && !feedEntry(t)))) state = "shell"; // cmux lists 24 agents per workspace, so a chat can lack one
   const since = (line && line.at) || (ag && ag.sinceEpoch) || t.latestAt || (ag && ag.lastActivityAt) || 0;
-  return { state, since, why: (line && line.why) || "" };
+  return { state, since, why: (line && line.why) || "", agent: ag };
 }
 
 function allChats() {
@@ -121,7 +121,7 @@ function allChats() {
         key,
         wsId: w.id, project: folderName(w.directory) || w.title,
         surfaceId: t.surfaceId, title: tabTitle(t), focused: !!(t.focused && w.selected), pinned: isOrchestrator(w, t), temporary: isTemporary(w, t) && s.state !== "waiting",
-        state: s.state, since: s.since, why: s.why, failed: key in closed(), unread: !!t.hasUnread, ports: t.ports ?? [], prompt: t.latestPrompt || "",
+        state: s.state, since: s.since, why: s.why, failed: key in closed(), unread: !!t.hasUnread, ports: t.ports ?? [], prompt: t.latestPrompt || "", agent: s.agent,
       });
     }
   }
@@ -289,9 +289,21 @@ function closeAllQuestion() {
 }
 const closeAllButton = () => closeX(() => askingKey() === ALL, closeAllQuestion).onTap(closeAllSafe);
 
+// Which chat a row is and where it begins and ends, for a helper outside cmux that shows a preview beside the row under the pointer: a sidebar
+// has no hover event of its own. Two texts nobody sees, behind the row at its top and bottom edge, that accessibility reads.
+function chatTag(c) {
+  const a = c.agent || {};
+  return "chat:" + JSON.stringify({ surface: c.surfaceId, workspace: c.wsId, session: a.id, agent: a.kind, path: a.transcriptPath, title: c.title, project: c.project,
+    state: c.state, word: stateWord(c.state), color: stateColor(c.state), since: c.since, why: c.why, ports: c.ports, pinned: c.pinned, atOnce: closesAtOnce(c) });
+}
+// Not "clear": in the left sidebar cmux then gives the text no place (0.65.2).
+const unseen = (text) => Text(text).font(1).color("#7f7f7f03").lineLimit(1).layoutPriority(0);
+const tagged = (row, c) => ZStack({ alignment: "bottomLeading" }, [unseen(() => "/chat:" + c().surfaceId),
+  ZStack({ alignment: "topLeading" }, [unseen(() => chatTag(c())), row])]);
+
 // The open chat's row, in its place in the list.
-const markOpen = (row, c) => row.background(() => (c().focused ? C.selectedBg : null))
-  .borderColor(() => (c().focused ? C.selectedBorder : null)).borderWidth(1);
+const markOpen = (row, c) => tagged(row.background(() => (c().focused ? C.selectedBg : null))
+  .borderColor(() => (c().focused ? C.selectedBorder : null)).borderWidth(1), c);
 
 // The age with the X beside it, or in its place where the X only comes with the pointer.
 const ageAndClose = (c, age) => ZStack({ alignment: "trailing" }, [
@@ -315,7 +327,7 @@ const orchestrators = computed(() => allChats().filter((c) => c.pinned));
 function orchestratorRow(c) {
   const first = () => orchestrators()[0] && orchestrators()[0].key === c().key; // the questions are kept once, however many of these chats are open
   const asks = () => (first() && FEED && FEED.asks) || 0;
-  return HStack({ spacing: 8 }, [
+  return tagged(HStack({ spacing: 8 }, [
     Image("pin.fill").font(11).color("secondary"),
     VStack({ spacing: 2 }, [
       Text(() => c().title).font(13).weight("semibold").color("primary").lineLimit(1).truncation("tail").frame({ maxWidth: "infinity" }),
@@ -327,7 +339,7 @@ function orchestratorRow(c) {
     ]),
   ]).paddingHorizontal(10).paddingVertical(7).cornerRadius(8)
     .background(() => (c().focused ? C.selectedBg : C.chipBg)).borderColor(() => (c().focused ? C.selectedBorder : null)).borderWidth(1)
-    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c()));
+    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c())), c);
 }
 const pinnedChats = () => ForEach({ items: orchestrators, key: (c) => c.key }, orchestratorRow);
 
