@@ -8,7 +8,8 @@ case $install_dir in
     *) install_dir=$PWD/$install_dir ;;
 esac
 src_dir=$(CDPATH= cd -- "$(dirname -- "$0")/src" && pwd)
-outputs='chats-inbox.js chats-projects.js chats-compact.js chat-details.js chats-details.js'
+outputs='chats-projects.js chat-details.js chats-details.js'
+retired='chats-inbox.js chats-compact.js' # earlier versions installed these
 force=false
 dry_run=false
 uninstall=false
@@ -46,7 +47,7 @@ is_built_file() {
 }
 
 if "$uninstall"; then
-    for name in $outputs; do
+    for name in $outputs $retired; do
         target=$install_dir/$name
         if is_built_file "$target"; then
             if "$dry_run"; then
@@ -109,6 +110,16 @@ done
 for name in $outputs; do
     mv -f -- "$staging_dir/$name" "$install_dir/$name"
 done
+for name in $retired; do
+    if is_built_file "$install_dir/$name"; then
+        rm -- "$install_dir/$name"
+    fi
+done
 
 reload_sidebars
-
+# A left sidebar that showed a view that is gone would stay empty.
+if "$reload" && [ "$install_dir" = "$HOME/.config/cmux/sidebars" ]; then
+    case $(defaults read com.cmuxterm.app cmuxExtensionSidebarProviderId 2>/dev/null || true) in
+        *.chats-inbox|*.chats-compact) cmux sidebar select chats-projects || true ;;
+    esac
+fi

@@ -130,6 +130,66 @@ test("without a feed the lists go by cmux's states, as before", () => {
   assert.strictEqual(list(null, { hasUnread: true }), "none", "with a feed, unread alone isn't 'needs you'");
 });
 
+// Several chats: each is [workspace, folder, title, kind in the feed, more about the tab].
+function several(chats, more = {}) {
+  const workspaces = [], feed = { read: READ, chats: {}, ...more };
+  chats.forEach(([id, directory, title, kind, tab = {}], i) => {
+    let w = workspaces.find((x) => x.id === id);
+    if (!w) workspaces.push((w = { id, directory, agents: [], selected: false, tabs: [] }));
+    w.tabs.push({ id: "T" + i, surfaceId: "S" + i, title, ...tab });
+    if (tab.focused) w.selected = true;
+    if (kind) feed.chats["T" + i] = { id: "s" + i, kind, why: "why", at: 9000 - i };
+  });
+  const calls = [];
+  const lib = new Function("data", "computed", "signal", "cmux", LIB.replace("const FEED = null;", `const FEED = ${JSON.stringify(feed)};`) +
+    "\nreturn { allChats, buckets, projectList, orchestrators, safeToClose, closeAllSafe };")(
+    { workspaces: () => workspaces, clock: () => ({ epoch: 20000 }) }, (fn) => fn, signal, (method, params) => calls.push([method, params.surface_id]));
+  const titles = (cs) => cs.map((c) => c.title);
+  return { ...lib, calls, pinned: () => titles(lib.orchestrators()), in: (list) => titles(lib.buckets(lib.allChats())[list]) };
+}
+const APP = "/Users/me/app", HOME = "/Users/me/orchestrator";
+
+test("the Orchestrator is known by its folder or its name, and is in no project", () => {
+  const s = several([["w", APP, "ORCHESTRATOR 12/27", "running"], ["w", APP, "Weekend", "running", { directory: HOME }], ["w", APP, "Fix the orchestrator's page", "running"], ["v", HOME, "Second", "done"]]);
+  assert.deepStrictEqual(s.pinned(), ["ORCHESTRATOR 12/27", "Weekend", "Second"]);
+  assert.deepStrictEqual(s.projectList().map((p) => [p.title, p.n]), [["app", 1]], "a folder with nothing else in it is no project");
+  assert.deepStrictEqual(s.in("running"), ["Fix the orchestrator's page"]);
+});
+
+test("the lists have the Orchestrator only while it needs you, and Close all leaves it open", () => {
+  assert.deepStrictEqual(several([["w", APP, "Orchestrator", "asks"]]).in("you"), ["Orchestrator"]);
+  const s = several([["w", APP, "Orchestrator", "done"], ["w", APP, "A", "done"]]);
+  assert.deepStrictEqual([s.in("done"), s.safeToClose().map((c) => c.title)], [["A"], ["A"]]);
+});
+
+test("temporary chats come last and don't count, unless one needs you", () => {
+  const tmp = { directory: "/private/tmp/x" };
+  const s = several([["w", APP, "TEST wait", "waiting"], ["w", APP, "In a temporary folder", "running", tmp], ["w", APP, "Asks from there", "asks", tmp], ["w", APP, "Finished there", "done", tmp],
+    ["w", APP, "Testing the login", "running"], ["w", "/Users/me/tmp", "Not temporary", "running", { directory: "/Users/me/tmp" }]]);
+  assert.deepStrictEqual([s.in("temporary"), s.in("you"), s.in("done")], [["TEST wait", "In a temporary folder"], ["Asks from there"], ["Finished there"]]);
+  assert.deepStrictEqual(s.in("running"), ["Testing the login", "Not temporary"]);
+  const [p] = s.projectList();
+  assert.deepStrictEqual([p.n, p.wait, p.run, p.held], [3, 1, 2, 0]);
+});
+
+test("projects are listed by name and their chats in the order of the tabs", () => {
+  const s = several([["x", "/Users/me/Zoo", "Asks", "asks", { focused: true }], ["w", APP, "Old", "unknown"], ["y", APP, "Busy", "running"], ["w", APP, "Asks first", "asks"], ["w", APP, "Asks later", "asks"]]);
+  assert.deepStrictEqual(s.projectList().map((p) => [p.title, p.selected, p.chats.map((c) => c.title)]),
+    [["app", false, ["Old", "Asks first", "Asks later", "Busy"]], ["Zoo", true, ["Asks"]]]);
+  assert.strictEqual(s.projectList()[0].oldestWaiting.title, "Asks later", "since is the time of the reply");
+});
+
+test("a folder that is a link goes by its real name", () => {
+  const s = several([["w", "/Users/me/old-name", "A", "running"], ["x", APP, "B", "running"]], { folders: { "/Users/me/old-name": APP } });
+  assert.deepStrictEqual(s.projectList().map((p) => [p.title, p.n]), [["app", 2]]);
+  assert.strictEqual(s.allChats()[0].project, "app");
+});
+
+test("plain terminals have their own list", () => {
+  const s = several([["w", APP, "zsh", null], ["w", APP, "A", "running"]]);
+  assert.deepStrictEqual([s.in("shells"), s.projectList()[0].n, s.projectList()[0].chats.length], [["zsh"], 1, 2]);
+});
+
 // Two workspaces: "w" has tabs A and B, "x" has C. at(seconds) sets the time; click(tab) presses its X.
 function closing(tabs = {}) {
   const calls = [];

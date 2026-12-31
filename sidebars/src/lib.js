@@ -1,11 +1,10 @@
 // Shared helpers for cmux chat sidebars. build.sh prepends this to each view file.
 // Data: https://raw.githubusercontent.com/manaflow-ai/cmux/main/docs/custom-sidebars.md
 
+// The left sidebar's two views. Chats is the right panel's list, for when that panel is closed or shows something else.
 const LAYOUTS = [
-  { name: "chats-inbox", label: "Inbox" },
   { name: "chats-projects", label: "Projects" },
-  { name: "chats-compact", label: "Compact" },
-  { name: "chats-details", label: "This chat" },
+  { name: "chats-details", label: "Chats" },
 ];
 
 const C = {
@@ -13,7 +12,7 @@ const C = {
   unread: "#D97000",
   working: "#1C7ED6",   // blue: running
   background: "#74C0FC", // light blue: the chat is idle, its background work isn't
-  onOthers: "#7950F2",   // violet: idle until another chat, a job or somebody else reports back
+  onOthers: "#845EF7",   // violet: idle until another chat, a job or somebody else reports back
   done: "#2F9E44",      // green: safe to close
   idle: "#868E96",
   close: "#E03131",     // red: click again to close
@@ -26,6 +25,7 @@ const C = {
 // What each chat's last line says, when a job on your Mac fills in this one line (README, "Closing lines").
 // { read: epoch, checked: epoch, chats: { TAB_UUID: { id: session id, name: the chat's own name, kind, why, at: epoch of the reply, later } } }
 // Optional: checked = when the job looked again, just before writing, that no chat had begun another turn; later: true = this one had.
+// Also optional: asks = how many open questions your Orchestrator chat keeps for you; folders = { path: real path } for workspaces whose folder is a link.
 // Kinds: prompt, asks, asked (a question, while its background agents still run), stopped, stalled, running, waiting (on
 // another chat, a job or somebody else), done, working, unknown. Null: the lists go by cmux's own states.
 const FEED = null;
@@ -117,8 +117,8 @@ function allChats() {
       const s = chatState(w, t);
       out.push({
         key,
-        wsId: w.id, project: folderName(w.directory) || w.title, folder: w.directory || w.id, projectColor: w.color || null, wsSelected: w.selected,
-        surfaceId: t.surfaceId, title: tabTitle(t), focused: !!(t.focused && w.selected),
+        wsId: w.id, project: folderName(w.directory) || w.title,
+        surfaceId: t.surfaceId, title: tabTitle(t), focused: !!(t.focused && w.selected), pinned: isOrchestrator(w, t), temporary: isTemporary(w, t) && s.state !== "waiting",
         state: s.state, since: s.since, why: s.why, failed: key in closed(), unread: !!t.hasUnread, ports: t.ports ?? [], prompt: t.latestPrompt || "",
       });
     }
@@ -126,32 +126,43 @@ function allChats() {
   return out;
 }
 
+// The chat that runs your other chats is pinned at the top of the left sidebar. It is known by its folder, "orchestrator", or by its name.
+const chatFolder = (w, t) => t.directory || (hostAgent(w, t) || {}).directory || w.directory || "";
+const isOrchestrator = (w, t) => folderName(chatFolder(w, t)).toLowerCase() === "orchestrator" || /^\W*orchestrator\b/i.test(tabTitle(t));
+
+// Throwaway chats, by a temporary folder or a name that starts with TEST: listed last and not counted, unless one needs you.
+const isTemporary = (w, t) => /^(?:\/private)?\/(?:tmp|var\/folders)\//.test(chatFolder(w, t) + "/") || /^TESTS?\b/.test(tabTitle(t));
+
 // A project is a folder: every workspace whose folder matches is one project,
 // named after the folder (the last path segment), not the workspace title.
+const realFolder = (dir) => (dir && FEED && (FEED.folders || {})[dir]) || dir || "";
 function folderName(dir) {
   if (!dir) return "";
-  const parts = String(dir).replace(/\/+$/, "").split("/");
+  const parts = realFolder(String(dir)).replace(/\/+$/, "").split("/");
   const last = parts[parts.length - 1];
   return parts.length === 3 && parts[1] === "Users" ? "~" : last;
 }
 
-const RANK = { working: 0, background: 1, waiting: 2, unread: 3, unchecked: 3, onOthers: 4, idle: 5, done: 6, shell: 7 };
 // Without the feed, an unread chat may be asking something, so it counts. With it, unread alone doesn't mean "needs you".
 const needsYou = (c) => c.state === "waiting" || (!FEED && c.state === "unread");
 const isRunning = (c) => c.state === "working" || c.state === "background";
+const canClose = (c) => c.state === "done" && !c.pinned;
 const onOthers = (c) => c.state === "onOthers";
 
-// The lists in chats-inbox and chat-details. Longest waiting first; newest first elsewhere. Unread doesn't count: opening a chat
-// clears its mark, so its row would jump away from under the pointer.
-function buckets(chats) {
+// The lists in chat-details. Longest waiting first; newest first elsewhere. Unread doesn't count: opening a chat clears its mark, so
+// its row would jump away from under the pointer. The pinned chat is only listed while it needs you, and never as safe to close.
+function buckets(all) {
   const newest = (a, b) => b.since - a.since;
+  const chats = all.filter((c) => !c.temporary && (!c.pinned || needsYou(c)));
   return {
     you: chats.filter(needsYou).sort((a, b) => a.since - b.since),
-    running: chats.filter(isRunning).sort((a, b) => b.since - a.since),
     unchecked: chats.filter((c) => c.state === "unchecked").sort(newest),
+    running: chats.filter(isRunning).sort(newest),
     waits: chats.filter(onOthers).sort(newest),
-    done: chats.filter((c) => c.state === "done").sort(newest),
+    done: all.filter(canClose).sort(newest),
     none: chats.filter((c) => (c.state === "idle" || c.state === "unread") && !needsYou(c)).sort(newest),
+    temporary: all.filter((c) => c.temporary && !c.pinned && c.state !== "done" && c.state !== "shell").sort(newest),
+    shells: all.filter((c) => c.state === "shell" && !c.pinned),
   };
 }
 
@@ -162,22 +173,24 @@ const ageLabel = (c) => Text(() => (c().unread ? "● " : "") + ago(c().since)).
 // What to know about a row before closing it: closing a tab stops its servers, and a tab that cmux kept says so.
 const stops = (c) => [c.failed ? "didn't close" : "", c.ports.length ? "stops localhost:" + c.ports.join(", ") : ""].filter(Boolean).join(" · ");
 
+// Every project by name (cmux can move a workspace up when one of its chats finishes), its chats in the order of their tabs, so nothing here
+// moves by itself.
 function projectList() {
-  const chats = allChats();
+  const chats = allChats().filter((c) => !c.pinned);
   const byFolder = new Map();
   for (const w of data.workspaces() ?? []) {
-    const key = w.directory || w.id;
-    if (!byFolder.has(key)) byFolder.set(key, { id: key, title: folderName(w.directory) || w.title,
-      wsIds: [], firstWs: w.id, selected: false, color: w.color || "#868E96" });
+    const key = realFolder(w.directory) || w.id;
+    if (!byFolder.has(key)) byFolder.set(key, { id: key, title: folderName(w.directory) || w.title, wsIds: [], firstWs: w.id, selected: false });
     const p = byFolder.get(key);
     p.wsIds.push(w.id);
     if (w.selected) { p.selected = true; p.firstWs = w.id; }
   }
   return [...byFolder.values()].map((p) => {
-    const cs = chats.filter((c) => p.wsIds.includes(c.wsId)).sort((a, b) => RANK[a.state] - RANK[b.state] || b.since - a.since);
-    return { ...p, chats: cs, n: cs.length, wait: cs.filter(needsYou).length, run: cs.filter(isRunning).length, held: cs.filter(onOthers).length,
-      oldestWaiting: cs.filter(needsYou).sort((a, b) => a.since - b.since)[0] || null };
-  });
+    const cs = chats.filter((c) => p.wsIds.includes(c.wsId)), real = cs.filter((c) => !c.temporary && c.state !== "shell");
+    const n = (is) => real.filter(is).length;
+    return { ...p, chats: cs, n: real.length, wait: n(needsYou), run: n(isRunning), held: n(onOthers), unchecked: n((c) => c.state === "unchecked"), done: n(canClose),
+      oldestWaiting: real.filter(needsYou).sort((a, b) => a.since - b.since)[0] || null };
+  }).filter((p) => p.chats.length).sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
 }
 
 function ago(epoch) {
@@ -250,7 +263,7 @@ function closeChat(c) {
 
 // The X of the "Safe to close" heading. The list is read again at the second click: a chat that went back to work since is not in it.
 const ALL = "all";
-const safeToClose = () => allChats().filter((c) => c.state === "done");
+const safeToClose = () => allChats().filter(canClose);
 function closeAllSafe() {
   const chats = safeToClose();
   if (chats.length && confirmed(ALL, false)) closeTabs(chats);
@@ -290,37 +303,48 @@ function jump(c) {
 }
 
 const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, unchecked: C.unread, working: C.working, background: C.background, onOthers: C.onOthers, done: C.done }[s] || C.idle);
-const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", background: "background", onOthers: "waiting",
+const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", background: "running", onOthers: "waiting",
   done: "safe to close", unchecked: "not read yet", idle: FEED ? "no status" : "idle", shell: "shell" }[s] || s);
 
-// There is no conditional view in the runtime: hide by height.
-const show = (cond) => (v) => v.opacity(() => (cond() ? 1 : 0)).frame(() => ({ maxHeight: cond() ? 100000 : 0 }));
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 
-// Layout switcher shown at the top of every left sidebar.
+// The pinned chat, above everything else in both left views. No X: it is the one chat you don't want to close by accident.
+const orchestrators = computed(() => allChats().filter((c) => c.pinned));
+function orchestratorRow(c) {
+  const first = () => orchestrators()[0] && orchestrators()[0].key === c().key; // the questions are kept once, however many of these chats are open
+  const asks = () => (first() && FEED && FEED.asks) || 0;
+  return HStack({ spacing: 8 }, [
+    Image("pin.fill").font(11).color("secondary"),
+    VStack({ spacing: 2 }, [
+      Text(() => c().title).font(13).weight("semibold").color("primary").lineLimit(1).truncation("tail").frame({ maxWidth: "infinity" }),
+      HStack({ spacing: 5 }, [
+        Circle({ size: 7 }).fill(() => stateColor(c().state)),
+        Text(() => stateWord(c().state) + (asks() ? " ·" : "")).font(11).color("secondary").lineLimit(1).fixedSize(),
+        Text(() => (asks() ? plural(asks(), "question") : "")).font(11).weight("semibold").color(C.waiting).lineLimit(1),
+      ]),
+    ]),
+  ]).paddingHorizontal(10).paddingVertical(7).cornerRadius(8)
+    .background(() => (c().focused ? C.selectedBg : C.chipBg)).borderColor(() => (c().focused ? C.selectedBorder : null)).borderWidth(1)
+    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c()));
+}
+const pinnedChats = () => ForEach({ items: orchestrators, key: (c) => c.key }, orchestratorRow);
+
+// Switches between the two left views.
 function switcher(current) {
-  return HStack({ spacing: 2 }, [
-    ...LAYOUTS.map((l) =>
-      Text(l.label)
-        .font(11).weight(l.name === current ? "semibold" : "regular")
-        .color(l.name === current ? "primary" : "secondary")
-        .lineLimit(1).fixedSize()
-        .paddingHorizontal(4).paddingVertical(4)
-        .frame({ maxWidth: "infinity" })
-        .background(l.name === current ? "#7f7f7f33" : null)
-        .cornerRadius(6)
-        .hoverBackground("#7f7f7f26")
-        .cursor("pointer")
-        .onTap(() => cmux("sidebar.custom.select", { name: l.name }))
-    ),
-  ]).padding(2).background(C.chipBg).cornerRadius(8);
+  return HStack({ spacing: 2 }, LAYOUTS.map((l) =>
+    HStack({ spacing: 0 }, [Spacer(), Text(l.label).font(12).weight(l.name === current ? "semibold" : "regular").color(l.name === current ? "primary" : "secondary")
+      .lineLimit(1).fixedSize(), Spacer()])
+      .paddingVertical(4).background(l.name === current ? "#7f7f7f33" : null).cornerRadius(6).hoverBackground("#7f7f7f26").cursor("pointer")
+      .onTap(() => cmux("sidebar.custom.select", { name: l.name }))
+  )).padding(2).background(C.chipBg).cornerRadius(8);
 }
 
 // With `button`, a button at its end, over the X buttons of the rows.
 function sectionHeader(label, color, count, button) {
   return HStack({ spacing: 6 }, [
     Circle({ size: 7 }).fill(color),
-    Text(label).font(11).weight("bold").color("secondary").lineLimit(1), // two lines would push the rows down while the X asks
-    Text(() => String(count())).font(11).monospaced().color("tertiary").lineLimit(1).fixedSize().layoutPriority(2),
+    Text(label).font(12).weight("semibold").color("secondary").lineLimit(1), // two lines would push the rows down while the X asks
+    Text(() => String(count())).font(12).color("tertiary").lineLimit(1).fixedSize().layoutPriority(2),
     Spacer(),
     ...(button ? [button] : []),
   ]).paddingHorizontal(6).paddingVertical(4);

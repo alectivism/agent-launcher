@@ -9,9 +9,7 @@ import unittest
 SIDEBARS = Path(__file__).resolve().parents[1]
 HEADER = "// Built from cmux-agent-chats/sidebars/src by build.sh. Edit there, not here."
 OUTPUTS = {
-    "chats-inbox.js",
     "chats-projects.js",
-    "chats-compact.js",
     "chat-details.js",
     "chats-details.js",
 }
@@ -70,6 +68,17 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(set(self.install_dir.iterdir()), {foreign, unrelated})
         self.assertEqual(foreign.read_text(), "// User's own sidebar\n")
         self.assertEqual(unrelated.read_text(), "// Another sidebar\n")
+
+    def test_removes_the_views_of_earlier_versions_but_not_your_own(self):
+        self.install_dir.mkdir()
+        earlier, own = self.install_dir / "chats-inbox.js", self.install_dir / "chats-compact.js"
+        earlier.write_text(HEADER + "\n")
+        own.write_text("// User's own sidebar\n")
+        self.build()
+        self.assertEqual({p.name for p in self.install_dir.iterdir()}, OUTPUTS | {own.name})
+        earlier.write_text(HEADER + "\n")
+        self.build("--uninstall")
+        self.assertEqual({p.name for p in self.install_dir.iterdir()}, {own.name})
 
     def test_dry_run_leaves_install_dir_untouched(self):
         result = self.build("--dry-run")
