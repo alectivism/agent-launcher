@@ -1,9 +1,23 @@
 # Agent Launcher
 
-Agent Launcher is an Alfred workflow for people who run coding agents (Claude Code, Codex, Gemini through Antigravity `agy`, and Grok) in a terminal. This repo also holds two optional cmux sidebars. Install either one, or both; neither needs the other.
+Agent Launcher is an Alfred workflow for people who run coding agents (Claude Code, Codex, Gemini through Antigravity `agy`, and Grok) in a terminal. This repo also holds custom sidebars for [cmux](https://cmux.com), a macOS terminal for coding agents, and five small cmux tools. Each piece works alone, so take one, several, or all of them. Two need the sidebars: `closing-lines` and `peek`.
 
-- **[Sidebars](#sidebars):** two custom [cmux](https://cmux.com) sidebars: your projects on the left, and on the right every chat sorted by what needs you, with the details of the chat in front of you. Plain JavaScript files that cmux loads; no Alfred needed.
-- **[Agent Launcher](#alfred-workflow):** type a note in [Alfred](https://www.alfredapp.com) and a chat starts on it in a project folder, in Terminal, iTerm2, Ghostty, Warp, kitty, WezTerm, or cmux. Find, resume, and message past chats from the same place.
+| Piece | What it does |
+|---|---|
+| [Alfred workflow](#alfred-workflow) | Type a note in [Alfred](https://www.alfredapp.com) and a chat starts on it in a project folder, in Terminal, iTerm2, Ghostty, Warp, kitty, WezTerm, or cmux. Find, resume, and message past chats from the same place. |
+| [Sidebars](#sidebars) | Your projects on the left of cmux, and on the right every chat sorted by what needs you. Plain JavaScript files that cmux loads. |
+| [`closing-lines`](#closing-lines) | Reads the last line of each chat's last reply, so the sidebars can sort chats into Needs you, Running, Waiting, and Safe to close. |
+| [`child-chats`](#child-chats) | Closes finished chats and keeps a list to reopen them from. It starts switched off. |
+| [`recovery`](#recovery) | Reopens the chats that a cmux crash took with it. |
+| [`peek`](#hover-preview) | Rest the pointer on a chat in a sidebar and read its whole last message beside it. |
+| [`jump`](#jump-to-bottom) | A Jump to bottom button on chat panes that are scrolled up. |
+
+## Before you install
+
+- `child-chats`, the X in the sidebars, and the Close chat button of `peek` close tabs. Closing a tab ends the agent in it. The conversation stays on disk, and your agent's resume command brings it back.
+- `closing-lines`, `child-chats`, `recovery`, and `peek` read your agents' transcripts on your Mac.
+- `peek` and `jump` need macOS's Accessibility permission, which lets a program read and control other apps. So they are built on your Mac from source you can read, not downloaded.
+- None of the cmux tools or sidebars makes a network request.
 
 ## Sidebars
 
@@ -12,7 +26,7 @@ The left sidebar says where your chats are, the right panel what they are doing.
 | Sidebar | Where | What it shows |
 |---|---|---|
 | `chats-projects` | left | Your Orchestrator chat, pinned. Then one row per project, by name, with what goes on in it ("1 needs you, 4 running, 1 waiting"), then the chats of the project in front, in the order of their tabs |
-| `chat-details` | right panel | The chat in front of you: its state, project, your last message and the reply. Then every chat by status: Needs you, Not read yet, Running, Waiting, Safe to close, No status. Then its subagents, pull requests and running servers |
+| `chat-details` | right panel | The chat in front of you: its state, project, your last message, and the reply. Then every chat by status: Needs you, Not read yet, Running, Waiting, Safe to close, No status. Then its subagents, pull requests and running servers |
 | `chats-details` | left | The same as the right panel, under the pinned chat, for when that panel is closed or shows something else |
 
 The Projects / Chats bar switches between the two left views. A click on a project brings it to the front; a click on its "1 needs you" opens the chat that has waited longest. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means a chat needs you, blue an agent at work, violet that it waits on something else, green that it is safe to close, grey idle. The open chat keeps its place in its list, outlined in blue; opening one doesn't move the others.
@@ -26,25 +40,6 @@ The Projects / Chats bar switches between the two left views. A click on a proje
 Every chat in a list has an X. A chat that is [safe to close](#closing-lines) always shows it, and one click closes the tab. On any other chat, and on one whose tab runs a server, the X appears while the pointer is on the row; the first click turns it into a red `Close?` and a second click within five seconds closes the tab. Closing a tab ends the agent in it, as closing it in cmux does, and a project's last chat takes its workspace with it. The conversation itself stays on disk: resume it with your agent's resume command or the [Alfred workflow](#alfred-workflow).
 
 The X on the Safe to close heading closes every chat in that list. The first click turns it into a red `Close 12?` (`Close 12, stop 1 server?` when one of them runs a server); a second click within five seconds closes them, the open chat last. The list is read again at that second click, so a chat that went back to work in between stays open. A chat that cmux did not close is back in the list after 10 to 40 seconds, marked `didn't close`. To undo, press cmux's Reopen Last Closed (Command-Shift-T) once per tab. A sidebar can't see text you typed and didn't send; closing a chat loses it.
-
-### Closing lines
-
-cmux knows whether an agent is working, not what it said last, so a chat that asked you something looks the same as one that is finished. If your agents end every reply with a fixed line, the sidebars can sort chats by it:
-
-| Last line | List |
-|---|---|
-| `🔴 You: <what you must do>` | Needs you, longest waiting first |
-| `🔴 Running: <what>` | Running |
-| `⏳ Waiting: <what it waits on>` | Waiting: the chat is idle until another chat, a job or somebody else reports back |
-| `🟢 Safe to close: <why>` | Safe to close, newest first |
-| not read yet: the chat has moved on since the last reading | Not read yet |
-| none | No status |
-
-This part needs a job on your Mac, which this repo doesn't include, because a sidebar can't read files and agents store their transcripts in different places. The job reads each chat's last reply and rewrites one line in each installed sidebar, `const FEED = null;`, as `const FEED = {"read": 1766600000, "chats": {"<tab UUID>": {"id": "<session id>", "name": "<chat name>", "kind": "asks", "why": "<the line>", "at": 1766599000}}};`. `read` is when the reading began and `at` is when the reply came, both in epoch seconds. cmux also counts an agent's own notes, such as Claude Code's recap, as activity; so that these don't move a chat to Not read yet, the job can look once more just before it writes and add `"checked": <that time>` beside `read`, with `"later": true` on each chat that has begun another turn since `read`. Two more fields beside `read` are optional: `"asks": 12`, how many open questions your Orchestrator keeps for you, shown on the pinned chat, and `"folders": {"<path>": "<real path>"}` for workspace folders that are links, so that a project goes by its folder's real name. `kind` is `prompt`, `asks`, `asked` (a question, while the chat's background agents still run), `stopped`, `stalled`, `running`, `waiting`, `done`, `working` or `unknown`. cmux reloads a sidebar when its file changes and keeps your scroll position. Replace the file in one step (write a copy elsewhere, then rename it), only when something changed.
-
-The sidebar checks each entry against what cmux says now: an agent at work is Running unless its chat has asked you something, and an entry is ignored once its tab has another session, a newer prompt, or a turn that ended after `read`. Without the job, the lists go by cmux's own states.
-
-To have one chat open, message, wait for and close other agent chats, install the `chat-orchestrator` plugin from [cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation): `claude plugin install chat-orchestrator --marketplace alectivism/cross-model-agent-delegation`. The plugin and this repo don't depend on each other; each works without the other.
 
 ### Install
 
@@ -68,15 +63,211 @@ Then run `cmux sidebar select chats-projects`, or right-click the sidebar button
 | `--no-reload` | Skips `cmux sidebar reload` |
 | `CMUX_SIDEBARS_DIR=<dir>` | Writes the files to another folder, for staging or inspection. cmux itself loads only `~/.config/cmux/sidebars`, so pair it with `--no-reload` |
 
-To change a sidebar, edit `sidebars/src/*.js` (`lib.js` holds the shared colours, state logic and switcher) and run `sidebars/build.sh` again; cmux reloads open sidebars. cmux's guide to custom sidebars: https://github.com/manaflow-ai/cmux/blob/main/docs/custom-sidebars.md
+To change a sidebar, edit `sidebars/src/*.js` (`lib.js` holds the shared colours, state logic, and switcher) and run `sidebars/build.sh` again; cmux reloads open sidebars. cmux's guide to custom sidebars: https://github.com/manaflow-ai/cmux/blob/main/docs/custom-sidebars.md
 
 ### Known limits (cmux 0.65.2)
 
 - cmux wraps every custom sidebar in one scroll view, so the switcher scrolls away with the list.
 - After you click Files, Find, Vault or Feed in the right panel, cmux shows no Custom tab to get back to `chat-details`. Use This chat in the left switcher instead.
-- A sidebar has no hover event, so it can't show a preview by itself. Behind each chat's row stand two texts too small and faint to see: `chat:{...}` (tab, session, transcript, state) at its top edge and `/chat:<tab>` at its bottom edge. A helper app with macOS's Accessibility permission can read them and draw a preview beside the row under the pointer. VoiceOver reads them too.
+- A sidebar has no hover event, so it can't show a preview by itself. Behind each chat's row stand two texts too small and faint to see: `chat:{...}` (tab, session, transcript, state) at its top edge and `/chat:<tab>` at its bottom edge. The [hover preview](#hover-preview) reads them through Accessibility and draws the preview beside the row under the pointer. VoiceOver reads them too.
 - A sidebar can't open cmux's Option-Command-F search, so search stays on that shortcut.
-- cmux learns a chat's state from the agent's hooks. An interrupted Claude Code turn (Esc) sends no Stop hook, so that chat can show as working until its next turn ends.
+- cmux learns a chat's state from the agent's hooks. An interrupted Claude Code turn (Esc) sends no Stop hook, so cmux keeps calling that chat working until its next turn ends. [`closing-lines`](#closing-lines) checks Claude Code's own session file (for Codex, its transcript) and tells the sidebars, which then stop showing the chat as working within about 15 seconds.
+
+## cmux tools
+
+Tested on cmux 0.65.2 and macOS 27.3, with Claude Code and Codex. Not tested: the first permission prompt on a Mac other than mine, and Antigravity and Grok beyond reading their transcripts.
+
+### Install the cmux tools
+
+The installer needs cmux 0.65 or newer and Apple's Command Line Tools (`xcode-select --install`), which bring `/usr/bin/python3` and the Swift compiler. It checks each piece's needs and names the fix. No sudo, no downloads.
+
+```sh
+git clone https://github.com/alectivism/agent-launcher.git
+cd agent-launcher
+sidebars/build.sh                             # the sidebars, which closing-lines and peek need
+./install.py add closing-lines child-chats    # any of: closing-lines, child-chats, recovery, peek, jump
+./install.py status                           # what is installed, and whether it runs
+```
+
+Each piece is copied to `~/.local/share/agent-launcher/<piece>` and runs as the LaunchAgent `io.github.alectivism.agent-launcher.<piece>`. You can delete the clone afterwards. To update, run `add` again from a newer clone.
+
+| Command | Effect |
+|---|---|
+| `./install.py add <piece>...` | Installs and starts pieces |
+| `./install.py status` | Whether each piece is installed and running |
+| `./install.py remove <piece>...` | Stops a piece and takes it off this Mac. Its settings and lists stay in `~/.local/state/agent-launcher/<piece>` |
+| `--purge` | With `remove`: also deletes those and the log, and with the last piece `~/.local/state/agent-launcher/shared` (chats closed on purpose) |
+| `--dry-run` | Says what would happen and changes nothing |
+| `--no-start` | With `add`: copies or builds the piece without starting it |
+
+Without the clone, run `~/.local/share/agent-launcher/install.py remove <piece>`. The commands `child-chats` and `chats-recover` go in `~/.local/bin`; the installer says when that isn't on your `PATH`. Logs go to `~/Library/Logs/agent-launcher/<piece>.log`.
+
+### Socket Control Mode
+
+`child-chats`, `recovery`, and `peek` (for its buttons) ask cmux from outside its tabs to list, open, or close tabs, which cmux refuses by default. In cmux's Settings, under Automation, set Socket Control Mode to Automation. That mode lets any program that runs as you control cmux. The installer checks it, with cmux open, before it installs these three. `closing-lines` and `jump` don't need it.
+
+### Opening and messaging chats from a chat
+
+The `agent-chats` skill of the `chat-orchestrator` plugin from [cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation) does that: `claude plugin install chat-orchestrator --marketplace alectivism/cross-model-agent-delegation`. `child-chats` reads the list of chats that skill opens. Neither depends on the other.
+
+### Closing lines
+
+cmux knows whether an agent is working, not what it said last, so a chat that asked you something looks like a finished one. If your agents end every reply with a fixed line, `closing-lines` reads it and the sidebars sort by it:
+
+| Last line | List |
+|---|---|
+| `🔴 You: <what you must do>` | Needs you, longest waiting first |
+| `🔴 Running: <what>` | Running |
+| `⏳ Waiting: <what it waits on>` | Waiting: the chat is idle until another chat, a job, or somebody else reports back |
+| `🟢 Safe to close: <why>` | Safe to close, newest first |
+| not read yet: the chat has moved on since the last reading | Not read yet |
+| none | No status |
+
+**What it does:** every 15 seconds it reads the last reply of each open chat (Claude Code, Codex, Antigravity, and Grok) and writes its last line into the sidebars that `sidebars/build.sh` built. `Running:` unchanged for 6 hours, or `Waiting:` for 24, shows as Stalled; an API error as Stopped; `Waiting: on you` as Needs you. It also fills in the right panel's last message and reply, so the sidebar files in `~/.config/cmux/sidebars` quote your chats, readable by you alone.
+
+Add this to your `CLAUDE.md` (Claude Code) or `AGENTS.md` (Codex):
+
+```markdown
+## Closing line
+
+End every reply with one closing line, and put nothing after it:
+
+- When your work in this chat is done and nothing waits on me: 🟢 Safe to close: <why>
+- When anything waits on me (a question, a decision, a step only I can take): 🔴 You: <what I must do>
+- When work you started in this chat still runs: 🔴 Running: <what>
+- When this chat is idle until another chat, a job, or a person reports back: ⏳ Waiting: <on what>
+
+Write that line as plain text, without backticks or a list marker. If the chat is done only once I act ("safe to close once you merge"), use 🔴 You: instead.
+```
+
+The marks are optional: the words and the colon count.
+
+**Needs:** the sidebars, not Socket Control Mode.
+
+**Install:** `./install.py add closing-lines`. `~/.local/share/agent-launcher/closing-lines/closing_lines.py show` prints what it reads and changes nothing.
+
+**Turn off:** `./install.py remove closing-lines` stops it and takes the chats' lines out of the sidebars, which then go by cmux's own states.
+
+**Known limits:**
+
+- Each write reloads the sidebar, so it writes only when a line changed, and otherwise every 4 minutes.
+- A chat without a closing line goes by cmux's own state. Between a reply and the next reading, a chat shows as Not read yet; on a busy Mac that can take minutes.
+
+**Writing your own job instead:** rewrite one line in each built sidebar, `const FEED = null;`, as `const FEED = {"read": 1766600000, "chats": {"<tab UUID>": {"id": "<session id>", "name": "<chat name>", "kind": "asks", "why": "<the line>", "at": 1766599000}}};`. `read` and `at` (the reply) are epoch seconds. `kind` is `prompt`, `asks`, `asked`, `stopped`, `stalled`, `running`, `waiting`, `done`, `working`, or `unknown`. The comment above that line in `sidebars/src/lib.js` lists the optional fields. Replace the file in one step (write a copy elsewhere, then rename it), only when something changed.
+
+### Child chats
+
+**What it does:** closes finished chats and keeps a list to reopen them from. It starts switched off. `child-chats` prints, for every open chat, `would close:` and why or `stays:` and what it waits for, then whether closing is on.
+
+A chat closes only when the last line of its last reply says `Safe to close:`, in one of two ways:
+
+1. A chat that another chat opened with the `agent-chats` skill, in which nobody else typed or answered a question: half a minute after its opener has read the result and gone on.
+2. Any other chat: after 24 hours without use (see `after` below).
+
+Either way, all of this must still hold right before the tab closes:
+
+- The chat runs Claude Code or Codex. It never closes Antigravity or Grok chats.
+- Nothing runs in it: Claude Code's session file says idle and no task or wake-up is scheduled, or no command runs under Codex.
+- Its message box is empty, and no question is open in it.
+- It isn't the tab in front, and no cmux message is waiting for it.
+- No chat that it opened is still open.
+- It isn't your Orchestrator chat (folder `orchestrator`, or a name starting with "Orchestrator") or a chat you told it to keep.
+- cmux has run for 10 minutes, since after a restart chats come back one by one.
+
+When anything can't be read, the chat stays open. At most five close per pass, every 20 seconds, and `recovery` leaves them closed.
+
+| Command | Effect |
+|---|---|
+| `child-chats` | The list above |
+| `child-chats on`, `child-chats off` | Turns closing by itself on or off |
+| `child-chats after <hours>`, `child-chats after never` | How long an unused finished chat stays open (24 by default), or no closing by age |
+| `child-chats keep <chat>`, `child-chats unkeep <chat>` | Never closes this open chat, or may close it again. `<chat>` is part of its name or the start of its session ID |
+| `child-chats close <chat>` | Closes one chat now, if nothing runs in it, its message box is empty, and it isn't the tab in front. An agent may close only a chat that it opened, in which nobody else typed |
+| `child-chats closed [n]` | The last `n` it closed (20 by default), newest first, with time, reason, and last line |
+| `child-chats reopen <x>` | Opens a closed chat again in a new tab in its folder; run by an agent, in the background. `<x>` is a number from `closed`, part of a name, or a session ID |
+
+**Needs:** Socket Control Mode set to Automation, and agents that end on [closing lines](#closing-lines). The first way needs the [`chat-orchestrator` plugin](#opening-and-messaging-chats-from-a-chat); without it, only the age rule applies.
+
+**Install:** `./install.py add child-chats`, then `child-chats` to see what it would close, and `child-chats on`.
+
+**Turn off or uninstall:** `child-chats off` stops closing and keeps the lists. `./install.py remove child-chats` takes it off this Mac; `--purge` also deletes its settings and lists in `~/.local/state/agent-launcher/child-chats`.
+
+**Known limits:**
+
+- I tested closing with throwaway Claude Code chats, and Codex chats only with made-up data.
+- A reopened chat starts with your agent's usual permission settings, not the flags it first had.
+- A chat whose folder is gone can't be reopened.
+- When a workspace's last tab closes, cmux closes the workspace with it.
+
+### Recovery
+
+**What it does:** every 2 minutes it records which chats are open in cmux. When cmux starts again after a crash, a force quit, or a hang, it waits 4 minutes for cmux's own restore, reopens in new tabs the Claude Code, Codex, and Antigravity chats that still have no tab, and posts a notification. It only opens new tabs and never types into one. It leaves closed any chat that `child-chats` or `peek` closed, and any Claude Code chat whose last reply said "Safe to close" or "all done".
+
+After a normal quit or a restart of the Mac it reopens nothing; a notification says how many chats didn't come back, if any, and suggests `chats-recover --yes`. The first pass after install only records.
+
+`chats-recover` does it by hand; without `--yes` it is a dry run:
+
+| Command | Effect |
+|---|---|
+| `chats-recover` | Prints what it would reopen, and why it skips the rest |
+| `chats-recover --yes` | Reopens them one at a time; the table goes to `~/.local/state/agent-launcher/recovery/last-report.md` |
+| `--in-place` | Types the resume command into a chat's blank tab that is still there, only at an empty shell prompt. Without it, the table gives you the command |
+| `--keep-permissions` | Brings back `--dangerously-skip-permissions` and `bypassPermissions` where a chat had them. Without it, your agent's usual permission prompts apply |
+| `--all` | Also reopens chats that said they were done |
+
+Optional, for tabs left blank after a restart because cmux missed the shell's ready report, add to `~/.zshrc`:
+
+```sh
+source ~/.local/share/agent-launcher/recovery/ready-retry.zsh
+```
+
+It resends that report for up to three minutes, until a command runs. `export CMUX_NO_READY_RETRY=1` turns it off. The installer doesn't add the line.
+
+**Needs:** Socket Control Mode set to Automation; zsh for the optional line.
+
+**Install:** `./install.py add recovery`.
+
+**Turn off or uninstall:** `./install.py remove recovery`, then take the `ready-retry.zsh` line out of `~/.zshrc` yourself. `--purge` also deletes the recorded chats and the last report.
+
+**Known limits:**
+
+- I tested reopening with a throwaway chat whose tab was closed and with made-up crash data, but never through a real cmux crash with this version.
+- It doesn't reopen Grok chats, or a chat whose folder is gone.
+- After three launches it can't confirm, it stops reopening for that run. `chats-recover --retry-uncertain` tries them again.
+
+### Hover preview
+
+**What it does:** rest the pointer on a chat in either sidebar, and after about a third of a second a panel beside the row shows its title, state, time, whole last message, and the buttons Open chat and Close chat. It never takes the keyboard; a click, key, or scroll hides it.
+
+Close chat closes a chat that is safe to close in one click. Any other chat, and any doubt, gets a question first, such as "Unsent text in its box. Close anyway?", and a second click within five seconds closes it. After a close, the panel shows Reopen for a moment.
+
+**Needs:** the sidebars, Socket Control Mode set to Automation, the Accessibility permission, and Apple's Command Line Tools to build it.
+
+**Install:** `./install.py add peek` builds, tests, and starts `Chat Peek.app` in `~/.local/share/agent-launcher/peek`. When macOS asks, switch on Chat Peek under Privacy & Security, Accessibility. macOS ties the permission to the build, so a changed build needs it again; `add` rebuilds only when the source changed.
+
+A program that already has the permission, such as BetterTouchTool, can start it instead: `./install.py add peek --no-start`, then have that program run `~/.local/share/agent-launcher/peek/Chat Peek.app/Contents/MacOS/cmux-peek` without `--agent`. It then uses that program's permission, quits without one, and quits 10 seconds after cmux.
+
+**Turn off or uninstall:** `./install.py remove peek` stops it, takes back its Accessibility permission, and deletes the app.
+
+**Known limits:**
+
+- It finds the rows through cmux's Accessibility tree, so a cmux update that changes the window can hide them. `cmux-peek --probe` prints the rows it sees; the log is `~/Library/Logs/cmux-peek.log`.
+- Once Reopen is gone, resume a closed chat with your agent's resume command or the [Alfred workflow](#alfred-workflow).
+
+### Jump to bottom
+
+**What it does:** puts a Jump to bottom button over a cmux chat pane scrolled up more than about a row and a half; a click scrolls to the bottom. It reads New output when output arrives meanwhile. The wheel and drags pass through to cmux.
+
+**Needs:** a pane with a scroll bar, which cmux removes for full-screen programs, so Claude Code's fullscreen mode gets no button (it has its own). Classic Claude Code (`"tui": "default"` in its settings) and Codex with `alternate_screen = "never"` keep it. Also the Accessibility permission and Apple's Command Line Tools, not Socket Control Mode.
+
+**Install:** `./install.py add jump` builds, tests, and starts `Jump to Bottom.app` in `~/.local/share/agent-launcher/jump`; switch it on when macOS asks. As with `peek`, a changed build needs the permission again, and another program with the permission can run `Jump to Bottom.app/Contents/MacOS/cmux-jump` without `--agent` after `./install.py add jump --no-start`.
+
+**Turn off or uninstall:** `./install.py remove jump` stops it, takes back its Accessibility permission, and deletes the app.
+
+**Known limits:**
+
+- It looks at each pane every 150 ms while a cmux window is on screen, and hides the button where another window covers that spot.
+- A click on the button also focuses that pane. `cmux-jump --probe` prints what it sees for each pane; the log is `~/Library/Logs/cmux-jump.log`.
 
 ## Alfred workflow
 
@@ -220,11 +411,11 @@ python3 alfred/assets/make_icon.py                       # redraws the icons (ne
 
 `alfred/assets/demo/fake-cmux.py` stands in for cmux with made-up chats, for screenshots.
 
-`./test.sh` runs the workflow tests and the sidebar build tests together.
+`./test.sh` runs the tests of every piece: the workflow, the sidebars, the shared code, `closing-lines`, `child-chats`, `recovery`, `peek`, and the installer, plus the Swift self-tests.
 
 ## AI disclosure
 
-I designed both add-ons, and Claude Code and Codex wrote most of the code. The workflow started as my own launcher, which I use every day; this public version was rewritten from it, and mine is the same workflow with a few extras tied to my setup. The sidebars are the ones I run, with personal details removed.
+I designed the workflow, the sidebars, and the cmux tools. Claude Code and Codex wrote most of the code, and Codex and Gemini reviewed the plan for the cmux tools. The workflow started as my own launcher, which I use every day; this public version was rewritten from it, and mine is the same workflow with a few extras tied to my setup. The sidebars are the ones I run, with personal details removed, and the cmux tools are versions of the ones I run, without the parts tied to my setup.
 
 ## License
 
