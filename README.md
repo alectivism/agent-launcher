@@ -17,7 +17,7 @@ The left sidebar says where your chats are, the right panel what they are doing.
 
 The Projects / Chats bar switches between the two left views. A click on a project brings it to the front; a click on its "1 needs you" opens the chat that has waited longest. A project is a folder: every cmux workspace in the same folder counts as one project, named after the folder. Orange means a chat needs you, blue an agent at work, violet that it waits on something else, green that it is safe to close, grey idle. The open chat keeps its place in its list, outlined in blue; opening one doesn't move the others.
 
-**The Orchestrator** is a chat that runs your other chats, for instance with the `chat-orchestrator` plugin named below. The sidebars know it by its folder, `orchestrator`, or by a name that starts with "Orchestrator". It stays at the top of the left sidebar, has no X there, is never part of Close all, and is listed on the right only while it needs you. Without one, nothing is pinned.
+**The Orchestrator** is a chat that runs your other chats, for instance with the `chat-orchestrator` plugin named below. The sidebars know it by its folder, `orchestrator`, or by a name that starts with "Orchestrator". It stays at the top of the left sidebar, has no X there, is never part of Close all, and is listed on the right only while it needs you. Without one, nothing is pinned. If it also has a page, a browser tab in cmux titled "Orchestrator's page", the pinned row opens that page, a button at its end opens the chat, and no list counts the page as a chat.
 
 **Temporary chats**, the ones in a temporary folder or with a name that starts with `TEST`, are listed last and not counted, unless one needs you.
 

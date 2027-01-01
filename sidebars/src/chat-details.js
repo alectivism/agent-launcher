@@ -26,7 +26,7 @@ const cur = computed(() => {
   return {
     title: tabTitle(tab), project: folderName(ws.directory) || ws.title,
     branch: ws.branch && !/^(main|master)$/.test(ws.branch) ? ws.branch : "",
-    state: s.state, since: s.since, prompt, promptAt, reply, replyAt,
+    state: isPage(tab) ? "" : s.state, since: s.since, prompt, promptAt, reply, replyAt,
     subagents: ag && ag.children ? ag.children.map((k) => ({ key: k.id, label: k.label || "subagent", running: k.running, started: k.startedEpoch })) : [],
     prs: (ws.prs ?? (ws.pr ? [ws.pr] : [])).map((p) => ({ key: String(p.number), label: "#" + p.number + " " + (p.label || ""), url: p.url, status: p.status })),
     ports: (tab.ports ?? []).map((n) => ({ key: String(n) })),
