@@ -110,10 +110,21 @@ function chatState(w, t) {
   return { state, since, why: (line && line.why) || "", agent: ag };
 }
 
+// The Orchestrator can also have a page: a browser tab with this title. It is no chat, so no list has it; the pinned row opens it.
+const isPage = (t) => /^Orchestrator['’]s page$/.test(bareTitle(t));
+const orchestratorPage = computed(() => {
+  for (const w of data.workspaces() ?? []) for (const t of w.tabs ?? []) {
+    if (isPage(t) && !hostAgent(w, t)) return { key: w.id + ":" + t.id, wsId: w.id, surfaceId: t.surfaceId, title: "Orchestrator", focused: !!(t.focused && w.selected), pinned: true, state: "page" };
+  }
+  return null;
+});
+
 function allChats() {
   const out = [];
+  const page = orchestratorPage();
   for (const w of data.workspaces() ?? []) {
     for (const t of w.tabs ?? []) {
+      if (page && page.key === w.id + ":" + t.id) continue;
       const key = w.id + ":" + t.id;
       if (hidden().includes(key)) continue;
       const s = chatState(w, t);
@@ -318,14 +329,18 @@ function jump(c) {
 
 const stateColor = (s) => ({ waiting: C.waiting, unread: C.unread, unchecked: C.unread, working: C.working, background: C.background, onOthers: C.onOthers, done: C.done }[s] || C.idle);
 const stateWord = (s) => ({ waiting: "needs you", unread: "finished", working: "working", background: "running", onOthers: "waiting",
-  done: "safe to close", unchecked: "not read yet", idle: FEED ? "no status" : "idle", shell: "shell" }[s] || s);
+  done: "safe to close", unchecked: "not read yet", idle: FEED ? "no status" : "idle", shell: "shell", page: "chat closed" }[s] || s);
 
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 
 // The pinned chat, above everything else in both left views. No X: it is the one chat you don't want to close by accident.
+// With a page, the row opens that, and a button at its end the chat.
 const orchestrators = computed(() => allChats().filter((c) => c.pinned));
+const pinnedRows = computed(() => (orchestrators().length || !orchestratorPage() ? orchestrators() : [orchestratorPage()]));
 function orchestratorRow(c) {
-  const first = () => orchestrators()[0] && orchestrators()[0].key === c().key; // the questions are kept once, however many of these chats are open
+  const page = () => ((orchestrators()[0] || c()).key === c().key ? orchestratorPage() : null);
+  const inFront = () => c().focused || !!(page() && page().focused);
+  const first = () => (orchestrators()[0] || c()).key === c().key; // the questions are kept once, however many of these chats are open
   const asks = () => (first() && FEED && FEED.asks) || 0;
   return tagged(HStack({ spacing: 8 }, [
     Image("pin.fill").font(11).color("secondary"),
@@ -337,11 +352,13 @@ function orchestratorRow(c) {
         Text(() => (asks() ? plural(asks(), "question") : "")).font(11).weight("semibold").color(C.waiting).lineLimit(1),
       ]),
     ]),
+    ForEach({ items: () => (page() && page().key !== c().key ? ["chat"] : []), key: (x) => x }, () =>
+      Image("bubble.left").font(12).color("secondary").padding(5).cornerRadius(6).hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c()))),
   ]).paddingHorizontal(10).paddingVertical(7).cornerRadius(8)
-    .background(() => (c().focused ? C.selectedBg : C.chipBg)).borderColor(() => (c().focused ? C.selectedBorder : null)).borderWidth(1)
-    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(c())), c);
+    .background(() => (inFront() ? C.selectedBg : C.chipBg)).borderColor(() => (inFront() ? C.selectedBorder : null)).borderWidth(1)
+    .hoverBackground(C.rowHover).cursor("pointer").onTap(() => jump(page() || c())), c);
 }
-const pinnedChats = () => ForEach({ items: orchestrators, key: (c) => c.key }, orchestratorRow);
+const pinnedChats = () => ForEach({ items: pinnedRows, key: (c) => c.key }, orchestratorRow);
 
 // Switches between the two left views.
 function switcher(current) {

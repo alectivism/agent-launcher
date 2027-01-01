@@ -48,7 +48,7 @@ sidebar(() =>
     pinnedChats(),
     switcher("chats-projects"),
     VStack({ spacing: 2 }, [ForEach({ items: projects, key: (p) => p.id }, projectRow)]),
-    ForEach({ items: () => (projects().length || orchestrators().length ? [] : ["none"]), key: (x) => x }, () =>
+    ForEach({ items: () => (projects().length || pinnedRows().length ? [] : ["none"]), key: (x) => x }, () =>
       Text("No chats open").font(12).color("secondary").paddingHorizontal(10)),
     ForEach({ items: front, key: () => "front" }, (p) => VStack({ spacing: 1 }, [
       Divider(),

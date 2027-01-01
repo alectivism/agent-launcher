@@ -145,7 +145,7 @@ function several(chats, more = {}) {
   });
   const calls = [];
   const lib = new Function("data", "computed", "signal", "cmux", LIB.replace("const FEED = null;", `const FEED = ${JSON.stringify(feed)};`) +
-    "\nreturn { allChats, buckets, projectList, orchestrators, safeToClose, closeAllSafe };")(
+    "\nreturn { allChats, buckets, projectList, orchestrators, orchestratorPage, pinnedRows, safeToClose, closeAllSafe };")(
     { workspaces: () => workspaces, clock: () => ({ epoch: 20000 }) }, (fn) => fn, signal, (method, params) => calls.push([method, params.surface_id]));
   const titles = (cs) => cs.map((c) => c.title);
   return { ...lib, calls, pinned: () => titles(lib.orchestrators()), in: (list) => titles(lib.buckets(lib.allChats())[list]) };
@@ -157,6 +157,17 @@ test("the Orchestrator is known by its folder or its name, and is in no project"
   assert.deepStrictEqual(s.pinned(), ["ORCHESTRATOR 12/27", "Weekend", "Second"]);
   assert.deepStrictEqual(s.projectList().map((p) => [p.title, p.n]), [["app", 1]], "a folder with nothing else in it is no project");
   assert.deepStrictEqual(s.in("running"), ["Fix the orchestrator's page"]);
+});
+
+test("its page is in no list, and is the pinned row while its chat is closed", () => {
+  const page = ["p", HOME, "Orchestrator\u2019s page", null];
+  const s = several([["w", APP, "Fix tides", "done"], page]);
+  assert.deepStrictEqual(s.allChats().map((c) => c.title), ["Fix tides"]);
+  assert.deepStrictEqual(s.projectList().map((p) => p.title), ["app"]);
+  assert.deepStrictEqual(s.pinnedRows().map((c) => [c.title, c.wsId, c.state]), [["Orchestrator", "p", "page"]]);
+  const both = several([page, ["p", HOME, "ORCHESTRATOR 12/27", "done"]]);
+  assert.deepStrictEqual(both.pinnedRows().map((c) => c.title), ["ORCHESTRATOR 12/27"]);
+  assert.strictEqual(both.orchestratorPage().wsId, "p");
 });
 
 test("the lists have the Orchestrator only while it needs you, and Close all leaves it open", () => {
