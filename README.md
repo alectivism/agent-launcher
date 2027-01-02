@@ -409,7 +409,7 @@ python3 alfred/build.py                                 # writes alfred/workflow
 python3 alfred/assets/make_icon.py                       # redraws the icons (needs Pillow)
 ```
 
-`alfred/assets/demo/fake-cmux.py` stands in for cmux with made-up chats, for screenshots.
+`alfred/assets/demo/fake-cmux.py` stands in for cmux in screenshots.
 
 `./test.sh` runs the tests of every piece: the workflow, the sidebars, the shared code, `closing-lines`, `child-chats`, `recovery`, `peek`, and the installer, plus the Swift self-tests.
 
