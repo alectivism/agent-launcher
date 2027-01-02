@@ -206,9 +206,13 @@ function projectList() {
   }).filter((p) => p.chats.length).sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
 }
 
+// The time for everything that shows an age or a date. cmux's own clock changes every second, and each text that reads it is sent to cmux
+// again, changed or not: with 40 chats that was 43 updates a second for nothing.
+const now10 = computed(() => Math.floor(((data.clock() ?? {}).epoch || 0) / 10) * 10);
+
 function ago(epoch) {
   if (!epoch) return "";
-  const now = (data.clock() ?? {}).epoch || Date.now() / 1000;
+  const now = now10() || Date.now() / 1000;
   const s = Math.max(0, now - epoch);
   if (s < 60) return "now";
   if (s < 3600) return Math.floor(s / 60) + "m";
@@ -219,7 +223,7 @@ function ago(epoch) {
 function clockTime(ep) {
   if (!ep) return "";
   const d = new Date(ep * 1000);
-  const now = new Date(((data.clock() ?? {}).epoch || Date.now() / 1000) * 1000);
+  const now = new Date((now10() || Date.now() / 1000) * 1000);
   const h24 = d.getHours(), m = String(d.getMinutes()).padStart(2, "0");
   const t = (h24 % 12 || 12) + ":" + m + " " + (h24 >= 12 ? "PM" : "AM");
   if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return t;
