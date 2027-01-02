@@ -141,6 +141,36 @@ class SnapshotTests(Sandbox):
         self.assertEqual(generation["mass_loss"], [self.key(self.second)])
         self.assertIn(self.key(self.second), generation["best"])
 
+    def lose_the_first_two(self):
+        """Two of four vanish at once; the other two stay."""
+        self.write_session(23, self.third)
+        self.write_session(24, "aaaaaaaa-0000-0000-0000-000000000004")
+        self.write_layout(self.first, self.second, self.third, "aaaaaaaa-0000-0000-0000-000000000004")
+        self.snapshot()
+        self.running.pop(21)
+        self.running.pop(22)
+        self.write_layout(self.third, "aaaaaaaa-0000-0000-0000-000000000004")
+        state = self.snapshot()
+        self.assertEqual(state["generations"][state["current"]]["mass_loss"], [self.key(self.first), self.key(self.second)])
+
+    def test_a_close_after_a_bulk_loss_is_a_close(self):
+        self.lose_the_first_two()
+        self.write_session(25, "aaaaaaaa-0000-0000-0000-000000000005")
+        ids = [self.third, "aaaaaaaa-0000-0000-0000-000000000004", "aaaaaaaa-0000-0000-0000-000000000005"]
+        self.write_layout(*ids)
+        self.snapshot()
+        self.running.pop(25)
+        self.write_layout(*ids[:2])
+        self.assertEqual(self.best(self.snapshot()), {self.key(i) for i in (self.first, self.second, *ids[:2])})
+
+    def test_a_bulk_loss_is_forgotten_after_half_a_day(self):
+        self.lose_the_first_two()
+        self.now += snapshot.KEEP_LOST
+        self.write_layout(self.third, "aaaaaaaa-0000-0000-0000-000000000004")
+        state = self.snapshot()
+        self.assertEqual(state["generations"][state["current"]]["mass_loss"], [])
+        self.assertEqual(self.best(state), {self.key(self.third), self.key("aaaaaaaa-0000-0000-0000-000000000004")})
+
     def test_an_unreadable_layout_loses_nothing(self):
         before = self.best(self.snapshot())
         self.write(self.layout, "{half")
