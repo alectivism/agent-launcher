@@ -75,6 +75,9 @@ def chat_key(kind, session_id):
     return f"{kind}/{session_id}"
 
 
+KEEP_LOST = 12 * 3600  # chats that vanished in bulk while cmux kept running are offered this long
+
+
 def update_snapshot(state, generation, rows, live, surface_ids, now, healthy,
                     *, observed=True, empty_layout=False, clean_exits=()):
     """Update one generation from an observation, preserving all frozen generations."""
@@ -109,13 +112,17 @@ def update_snapshot(state, generation, rows, live, surface_ids, now, healthy,
     }
     # A single disappearance from a healthy layout can be an intentional tab
     # close. Preserve a baseline across a bulk disappearance with few survivors.
-    mass_loss = missing & set(current.get("mass_loss", []))
+    # Each disappearance is judged without those already kept: they would make
+    # every later close look like one of a bulk, and nothing would be forgotten.
+    kept = missing & set(current.get("mass_loss", []))
+    fresh = missing - kept
+    mass_loss = {key for key in kept if now - best[key]["last_seen_alive"] < KEEP_LOST}
     if went_on and not empty_layout:
         mass_loss = set()  # cmux never went down, so what is gone was closed one by one, unseen
-    elif missing and (
-        empty_layout or (len(missing) > 1 and len(missing) * 2 >= len(best))
+    elif fresh and (
+        empty_layout or (len(fresh) > 1 and len(fresh) * 2 >= len(best) - len(kept))
     ):
-        mass_loss = missing
+        mass_loss |= fresh
     current["mass_loss"] = sorted(mass_loss)
     if healthy:
         for key in missing - mass_loss:
