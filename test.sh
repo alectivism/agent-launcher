@@ -46,7 +46,7 @@ for suite in alfred sidebars shared closing-lines child-chats recovery peek; do
 done
 start install /usr/bin/python3 -m unittest discover -s tests
 if command -v node >/dev/null; then
-    start sidebar-lists node --test sidebars/tests/states.test.js
+    start sidebar-lists node --test sidebars/tests/states.test.js sidebars/tests/ops.test.js
 else
     echo "node is missing, skipping the sidebar state tests."
 fi
